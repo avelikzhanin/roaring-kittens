@@ -53,7 +53,7 @@ async def test_risk_hard_veto_overrides_llm_approval(council_ctx):
     llm = FakeLLM(RiskReview(approved=True, veto_reason=None, notes=["ok"]))
     review = await run_risk(llm, council_ctx, PROPOSAL, vetoes=["Концентрация: 16%"])
     assert review.approved is False and "Концентрация" in review.veto_reason
-    assert llm.ops[0] == ("council_risk", "o4-mini")
+    assert llm.ops[0] == ("council_risk", "gpt-5.6-terra")
 
 
 async def test_risk_llm_veto_respected(council_ctx):

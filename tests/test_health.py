@@ -65,3 +65,52 @@ async def test_track_writes_only_when_instance_has_health():
     except RuntimeError:
         pass
     assert h.last_error == "boom"
+
+
+async def test_llm_marks_model_dead_only_on_model_not_found():
+    """o4-mini 10.2026: OpenAI отключил модель — это должно дойти до владельца 🩺,
+    а обычный сетевой сбой — нет (его ловят ретраи и общий пульс)."""
+    from types import SimpleNamespace
+
+    import pytest
+    from pydantic import BaseModel
+
+    from roaring_kittens import health
+    from roaring_kittens.ai.llm import LLM
+
+    class Echo(BaseModel):
+        answer: str
+
+    class ModelGone(Exception):
+        code = "model_not_found"
+
+    errors = {"o4-mini": ModelGone("The model `o4-mini` has been deprecated"),
+              "gpt-4o": ConnectionError("network down")}
+
+    async def parse(**kwargs):
+        raise errors[kwargs["model"]]
+
+    async def log_usage(*args, **kwargs):
+        pass
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(parse=parse)))
+    llm = LLM(client=client, usage_logger=log_usage)
+    health.dead_models.clear()
+    health.dead_models_alerted_on.clear()
+    try:
+        # __wrapped__ — мимо retry_async: ретраи тут не предмет теста, а 6 с ожидания
+        with pytest.raises(ModelGone):
+            await LLM.parse.__wrapped__(llm, model="o4-mini", operation="t",
+                                        messages=[], schema=Echo)
+        with pytest.raises(ConnectionError):
+            await LLM.parse.__wrapped__(llm, model="gpt-4o", operation="t",
+                                        messages=[], schema=Echo)
+        assert list(health.dead_models) == ["o4-mini"]
+
+        assert health.dead_models_to_alert("2026-11-10") == ["o4-mini"]
+        health.mark_dead_models_alerted(["o4-mini"], "2026-11-10")
+        assert health.dead_models_to_alert("2026-11-10") == []          # сегодня уже сказали
+        assert health.dead_models_to_alert("2026-11-11") == ["o4-mini"]  # завтра — напомним
+    finally:
+        health.dead_models.clear()
+        health.dead_models_alerted_on.clear()

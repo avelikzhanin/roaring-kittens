@@ -49,6 +49,33 @@ class DependencyHealth:
 
 tinkoff = DependencyHealth()
 
+# Модели, которые OpenAI отключил (ответ model_not_found). Отдельно от общего
+# пульса: остальные модели продолжают отвечать, и «OpenAI жив» маскировал бы
+# смерть одной роли (инцидент 10.2026: o4-mini, дебаты и Risk Manager комитета
+# молча падали 2,5 недели, сканер и авто-комитеты — вместе с ними).
+dead_models: dict[str, str] = {}             # модель -> текст ошибки
+dead_models_alerted_on: dict[str, str] = {}  # модель -> 'YYYY-MM-DD' последнего 🩺
+
+
+def is_model_gone(exc: Exception) -> bool:
+    """Модель удалена навсегда — не сетевой сбой, ретраи не помогут."""
+    return (getattr(exc, "code", None) == "model_not_found"
+            or "model_not_found" in str(exc))
+
+
+def note_dead_model(model: str, error: str) -> None:
+    dead_models.setdefault(model, error[:200])
+
+
+def dead_models_to_alert(today: str) -> list[str]:
+    """Мёртвые модели, о которых сегодня ещё не сообщали (напоминание раз в день)."""
+    return sorted(m for m in dead_models if dead_models_alerted_on.get(m) != today)
+
+
+def mark_dead_models_alerted(models: list[str], today: str) -> None:
+    for m in models:
+        dead_models_alerted_on[m] = today
+
 
 def track(method):
     """Декоратор метода брокера: пульс пишется в self._health (None — молчим).

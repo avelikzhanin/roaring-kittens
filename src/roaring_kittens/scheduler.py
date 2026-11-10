@@ -427,9 +427,22 @@ async def health_job(deps: Deps, bot) -> None:
     owner_id = await fetch_owner_id(deps.session_factory)
     if owner_id is None:
         return
-    h = health.tinkoff
     tz = ZoneInfo(deps.settings.tz)
     today = datetime.now(tz=tz).strftime("%Y-%m-%d")
+    gone = health.dead_models_to_alert(today)
+    if gone:  # отключённая OpenAI модель: всё, что на ней, падает до правки кода
+        names = "\n".join(f"• <code>{esc(m)}</code>" for m in gone)
+        try:
+            await send_alert(
+                deps, bot, owner_id,
+                f"🩺 <b>OpenAI отключил модель, а бот на неё ещё ссылается:</b>\n"
+                f"{names}\n"
+                f"Всё, что на ней работает (комитет, сканер, авто-разборы), "
+                f"падает до замены модели в коде.")
+            health.mark_dead_models_alerted(gone, today)  # после успешной отправки
+        except Exception as exc:
+            log.error("dead_model_alert_failed", error=str(exc))
+    h = health.tinkoff
     if h.is_down():
         if not h.needs_alert(today):
             return

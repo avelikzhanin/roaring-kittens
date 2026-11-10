@@ -1,7 +1,8 @@
 from roaring_kittens.committee.context import CouncilContext
 from roaring_kittens.committee.schemas import DebateTurn, SpecialistView
 
-DEBATE_MODEL = "o4-mini"
+# o4-mini OpenAI отключил 23.10.2026; gpt-5.6-terra — его официальная замена
+DEBATE_MODEL = "gpt-5.6-terra"
 MAX_ROUNDS = 3
 
 BULL_SYSTEM = """Ты — Bull Researcher инвесткомитета. Твоя работа — построить СИЛЬНЕЙШИЙ

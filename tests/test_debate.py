@@ -30,8 +30,8 @@ class FakeLLM:
         return DebateTurn(argument="a", rebuttal_of="-", position_after="bullish")
 
 
-async def test_turn_uses_o4_mini_and_role_op(council_ctx):
+async def test_turn_uses_debate_model_and_role_op(council_ctx):
     llm = FakeLLM()
     turn = await run_debate_turn(llm, council_ctx, VIEWS, [], "bull")
     assert turn.position_after == "bullish"
-    assert llm.ops == [("council_debate_bull", "o4-mini")]
+    assert llm.ops == [("council_debate_bull", "gpt-5.6-terra")]

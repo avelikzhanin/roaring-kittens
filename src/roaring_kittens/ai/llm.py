@@ -3,6 +3,7 @@ from typing import Any, Awaitable, Callable, TypeVar
 import structlog
 from pydantic import BaseModel
 
+from roaring_kittens import health
 from roaring_kittens.ai.pricing import estimate_cost
 from roaring_kittens.ai.usage_context import budget_mode, current_user_id
 from roaring_kittens.utils.retry import retry_async
@@ -12,7 +13,7 @@ T = TypeVar("T", bound=BaseModel)
 
 UsageLogger = Callable[..., Awaitable[None]]  # (operation, model, input_tokens, output_tokens, cost_usd, user_id=None)
 
-# 80% бюджета: тяжёлые модели подменяются на дешёвые; o4-mini/mini не трогаем
+# 80% бюджета: тяжёлые модели подменяются на дешёвые; reasoning- и mini-модели не трогаем
 ECONOM_MODEL_MAP = {"gpt-4o": "gpt-4o-mini", "gpt-4.1": "gpt-4o-mini"}
 
 
@@ -39,7 +40,12 @@ class LLM:
         kwargs: dict[str, Any] = dict(model=model, messages=messages, response_format=schema)
         if temperature is not None:
             kwargs["temperature"] = temperature  # reasoning-модели (o-серия) не принимают — не передаём
-        resp = await self._parse_fn()(**kwargs)
+        try:
+            resp = await self._parse_fn()(**kwargs)
+        except Exception as exc:
+            if health.is_model_gone(exc):  # навсегда, не сбой сети — 🩺 владельцу
+                health.note_dead_model(model, str(exc))
+            raise
         u = resp.usage
         cost = estimate_cost(model, u.prompt_tokens, u.completion_tokens)
         await self._log_usage(operation, model, u.prompt_tokens, u.completion_tokens,

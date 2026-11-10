@@ -3,7 +3,7 @@ from decimal import Decimal
 from roaring_kittens.committee.context import CouncilContext
 from roaring_kittens.committee.schemas import Proposal, RiskReview
 
-RISK_MODEL = "o4-mini"
+RISK_MODEL = "gpt-5.6-terra"  # замена отключённого o4-mini (см. debate.py)
 MAX_POSITION_WEIGHT_PP = Decimal("15")
 OVERCONFIDENCE_THRESHOLD = 0.6
 
