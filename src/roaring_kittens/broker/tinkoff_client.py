@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 from tinkoff.invest import AsyncClient, CandleInterval
@@ -55,6 +55,23 @@ class TinkoffBroker:
             accounts = await client.users.get_accounts()
             raw = await client.operations.get_portfolio(account_id=accounts.accounts[0].id)
             return map_portfolio(raw, figi_map)
+
+    @health.track
+    @retry_async(attempts=3, base_delay=1.0)
+    async def is_moex_trading_day(self, day: date) -> bool:
+        # TradingDay.date — календарная дата в 00:00 UTC. В ответе бывают
+        # несколько дней и секций. Отсутствие нужной записи не означает выходной.
+        start = datetime.combine(day, time.min, tzinfo=timezone.utc)
+        async with AsyncClient(self._token) as client:
+            response = await client.instruments.trading_schedules(
+                exchange="MOEX", from_=start, to=start + timedelta(days=1))
+        for exchange in response.exchanges:
+            if exchange.exchange != "MOEX":
+                continue
+            for item in exchange.days:
+                if item.date.date() == day:
+                    return item.is_trading_day
+        raise ValueError(f"Нет расписания MOEX на {day}")
 
     @health.track
     @retry_async(attempts=3, base_delay=1.0)

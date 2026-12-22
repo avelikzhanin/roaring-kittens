@@ -12,7 +12,9 @@ from roaring_kittens.db.deals import (
 )
 from roaring_kittens.sizing import SizedSuggestion, suggest_qty
 from roaring_kittens.telegram.formatting import esc, fmt_price, fmt_qty
-from roaring_kittens.users_service import get_cached_portfolio, get_user_broker
+from roaring_kittens.users_service import (
+    cached_portfolio_age, get_cached_portfolio, get_user_broker,
+)
 
 log = structlog.get_logger()
 
@@ -81,30 +83,32 @@ def idea_keyboard(deal_id) -> InlineKeyboardMarkup:
 
 
 async def propose_deal_from_council(deps, bot, user_id: int, instrument,
-                                    outcome, source: str = "council") -> None:
+                                    outcome, source: str = "council") -> str:
     """Approved BUY -> идея сделки. Молчит, если: тикер уже в портфеле юзера,
     была сделка за 7 дней (включая «Пропущу»), уже есть живая сделка, нет цены
     входа. Ошибки глотает (идея — бонус, не ядро)."""
     try:
         proposal = outcome.proposal
         if not outcome.risk.approved or proposal.action != "buy":
-            return
+            return "skipped"
         broker = await get_user_broker(deps, user_id)
         if broker is None:
-            return
+            return "skipped"
         snap = await get_cached_portfolio(deps, user_id, broker)
-        if snap is None:
-            return
+        age = cached_portfolio_age(deps, user_id)
+        if snap is None or age is None or age > timedelta(hours=1):
+            log.warning("deal_portfolio_unavailable", ticker=instrument.ticker)
+            return "failed"
         if any(p.ticker == instrument.ticker for p in snap.positions):
-            return  # докупки в v1 не предлагаем
+            return "skipped"  # докупки в v1 не предлагаем
         async with deps.session_factory() as session:
             if await has_recent_proposal(session, user_id, instrument.ticker, days=7):
-                return
+                return "skipped"
             if await has_live_deal(session, user_id, instrument.ticker):
-                return  # бумага уже под сопровождением — дубль не плодим
+                return "skipped"  # бумага уже под сопровождением — дубль не плодим
         entry = outcome.state["ctx"].tech.last_close if outcome.state["ctx"].tech else None
-        if entry is None:
-            return
+        if entry is None or entry <= 0:
+            return "failed"
         target, exit_price = sanitize_levels(
             entry=entry, target=proposal.target_price,
             exit_price=proposal.exit_price)
@@ -137,9 +141,11 @@ async def propose_deal_from_council(deps, bot, user_id: int, instrument,
             raise
         log.info("deal_proposed", user=user_id, ticker=instrument.ticker,
                  deal_no=deal.deal_no)
+        return "proposed"
     except Exception as exc:
         log.error("deal_propose_failed", user=user_id,
                   ticker=getattr(instrument, "ticker", "?"), error=str(exc))
+        return "failed"
 
 
 async def sync_deals_for_user(deps, bot, user_id: int, snap) -> None:

@@ -428,7 +428,13 @@ async def health_job(deps: Deps, bot) -> None:
     if owner_id is None:
         return
     tz = ZoneInfo(deps.settings.tz)
-    today = datetime.now(tz=tz).strftime("%Y-%m-%d")
+    now = datetime.now(tz=tz)
+    today = now.date().isoformat()
+    from roaring_kittens.scanner_health import check_scanner
+    try:
+        await check_scanner(deps, bot, owner_id, now)
+    except Exception as exc:
+        log.error("scanner_health_failed", error=str(exc))
     gone = health.dead_models_to_alert(today)
     if gone:  # отключённая OpenAI модель: всё, что на ней, падает до правки кода
         names = "\n".join(f"• <code>{esc(m)}</code>" for m in gone)
