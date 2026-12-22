@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from roaring_kittens import alerts, scanner, scanner_health
 from roaring_kittens.broker.models import Candle, PortfolioSnapshot
+from roaring_kittens.committee.runner import _persist_council
 from roaring_kittens.committee.schemas import Proposal, RiskReview
 from roaring_kittens.db.deals import list_deals
 from roaring_kittens.db.owner import claim_owner
@@ -19,6 +20,21 @@ from roaring_kittens.universe.universe import Instrument
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not set")
+
+
+async def test_only_automatic_buy_recorded_even_without_recipients(db_session_factory, council_ctx):
+    deps = NS(session_factory=db_session_factory, embedder=NS(embed=AsyncMock(return_value=None)))
+    item = Instrument("SBER", "F", "Сбер", lot=10)
+    council_ctx.tech = NS(last_close=Decimal(280))
+    state = dict(views=[], debate=[], risk=RiskReview(approved=True),
+                 proposal=Proposal(action="buy", stance="bullish", rationale="р",
+                                   thesis="идея", invalidation="условие", confidence=0.6))
+    await _persist_council(deps, item, 42, council_ctx, state, scanner=False)
+    _, auto_run = await _persist_council(deps, item, 42, council_ctx, state, scanner=True)
+    async with db_session_factory() as session:
+        rows = (await session.execute(select(paper_signals))).all()
+    assert len(rows) == 1 and rows[0].run_id == auto_run
+    assert rows[0].stop == Decimal("260.40") and rows[0].target == Decimal("319.20")
 
 
 @pytest.mark.parametrize("approve", [True, False])

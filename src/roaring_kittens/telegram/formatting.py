@@ -132,7 +132,7 @@ def format_track(stats: TrackStats, unscored: int) -> str:
             hits, total = stats.by_stance[stance]
             lines.append(f"{STANCE_EMOJI[stance]} {stance}: {hits}/{total} hit")
     sign = "+" if stats.avg_excess_pp >= 0 else "−"
-    lines.append(f"Средний результат vs IMOEX: {sign}{abs(stats.avg_excess_pp)} пп")
+    lines.append(f"Среднее изменение цены бумаг относительно IMOEX: {sign}{abs(stats.avg_excess_pp)} пп")
     baseline = round(stats.imoex_up_windows / stats.total_scored * 100)
     lines.append(f"Бейзлайн: IMOEX рос в {baseline}% этих окон")
     if stats.worst:

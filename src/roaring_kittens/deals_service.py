@@ -219,7 +219,7 @@ async def sync_deals_for_user(deps, bot, user_id: int, snap) -> None:
                                  close_reason="позиция закрыта на счёте",
                                  result_pct=result)
                 await session.commit()
-            res_txt = f" Результат: {'+' if result >= 0 else ''}{result}%." \
+            res_txt = f" Оценка по котировке ≈{result:+}%." \
                 if result is not None else ""
             await bot.send_message(
                 user_id, f"📕 Вижу продажу {d.ticker} — сделка №{d.deal_no} "

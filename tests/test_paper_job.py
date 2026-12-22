@@ -11,9 +11,11 @@ from sqlalchemy import func, select
 from roaring_kittens.broker.models import Candle
 from roaring_kittens.db import paper
 from roaring_kittens.db.council import save_council_run
+from roaring_kittens.db.schema import ensure_schema
 from roaring_kittens.db.tables import bot_state, paper_days, paper_signals
 from roaring_kittens.paper import job, market
 from roaring_kittens.paper.engine import settle
+from roaring_kittens.telegram.handlers.performance import cmd_performance
 
 DAY = date(2026, 12, 21)
 needs_db = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="no test DB")
@@ -57,7 +59,7 @@ async def test_paper_catches_up_after_missing_quote_without_double_fills(
         assert len(await paper.pending_signals(session, DAY)) == 1
 
     async def index(client, first, last):
-        return {DAY + timedelta(days=i): D(100+i) for i in range(4)
+        return {DAY + timedelta(days=i): D(100+i) for i in range(-1, 4)
                 if first <= DAY + timedelta(days=i) <= last}
 
     monkeypatch.setattr(job, "index_sessions", index)
@@ -84,6 +86,8 @@ async def test_paper_catches_up_after_missing_quote_without_double_fills(
     async with db_session_factory() as session:
         assert await session.scalar(select(func.count()).select_from(paper_days)) == 3
         assert not await paper.pending_signals(session, final.day)
+        history = await paper.recent_activity(session)
+        assert len(history) == 1 and history[0].events[0].kind == "buy"
         rows = (await session.execute(select(paper_days).order_by(paper_days.c.day))).all()
         replay = first
         for row in rows[1:]:
@@ -91,3 +95,44 @@ async def test_paper_catches_up_after_missing_quote_without_double_fills(
             replay = settle(replay, row.day, D(row.book["index_close"]),
                             data.signals, data.bars, data.dividends)
         assert replay == final
+
+    msg = NS(answer=AsyncMock())
+    await cmd_performance(msg, deps)
+    text = msg.answer.await_args.args[0]
+    assert "100 171,00" in text and "SBER" in text and "стоп 90" in text
+    await cmd_performance(msg, deps, NS(args="log"))
+    assert "Покупка · 90" in msg.answer.await_args.args[0]
+
+
+@needs_db
+async def test_guest_report_after_restart_keeps_original_start(db_session_factory):
+    engine = db_session_factory.kw["bind"]
+    await ensure_schema(engine)
+    async with db_session_factory() as session:
+        assert isinstance(await paper.start_date(session), date)
+        await session.execute(bot_state.update().where(bot_state.c.key == paper.START_KEY)
+                              .values(value="2025-01-02"))
+        await session.commit()
+    await ensure_schema(engine)
+    msg = NS(answer=AsyncMock())
+    await cmd_performance(msg, NS(session_factory=db_session_factory))
+    text = msg.answer.await_args.args[0]
+    assert "02.01.2025" in text and "100 000" in text and "Ждём" in text
+
+
+@needs_db
+async def test_paper_outage_does_not_publish_a_false_zero_or_spam(
+        db_session_factory, monkeypatch):
+    deps = NS(session_factory=db_session_factory)
+    monkeypatch.setattr(job, "fetch_owner_id", AsyncMock(return_value=1))
+    monkeypatch.setattr(job, "send_alert", AsyncMock())
+    monkeypatch.setattr(job, "advance", AsyncMock(side_effect=[TimeoutError(), TimeoutError(), None]))
+    await job.paper_job(deps, None)
+    await job.paper_job(deps, None)
+    job.send_alert.assert_awaited_once()
+    async with db_session_factory() as session:
+        assert await paper.last_error(session)
+        assert await paper.latest(session) is None
+    await job.paper_job(deps, None)
+    async with db_session_factory() as session:
+        assert not await paper.last_error(session)

@@ -91,5 +91,5 @@ async def cmd_seed_retro(message: Message, deps: Deps) -> None:
     await progress.edit_text(
         f"🌱 Посеяно {seeded} новых ретро-разборов "
         f"(пропущено существующих: {skipped}), оценено {scored}.\n"
-        f"Смотри /track — у бота уже есть послужной список."
+        "Смотри /track retro. Ретроспектива не входит в /performance и /track."
     )

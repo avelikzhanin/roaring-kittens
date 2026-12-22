@@ -30,6 +30,12 @@ async def advance(deps, client, today: date) -> Book | None:
     first = start + timedelta(days=1) if book else start
     last = today - timedelta(days=1)
     if first > last:
+        if book is None:
+            # Validate access from the deployed worker, without seeding old data.
+            recent = await index_sessions(client, last - timedelta(days=13), last)
+            if not recent:
+                raise ValueError("Missing benchmark history before start")
+            log.info("paper_feed_checked", start=str(start), last_available=str(max(recent)))
         return book
     # Bound requests on long outages. Next invocation resumes at the saved close.
     end = min(last, first + timedelta(days=30))
@@ -74,9 +80,11 @@ async def paper_job(deps, bot) -> None:
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             book = await advance(deps, client, today)
+        await paper.mark_error(deps.session_factory, False)
         log.info("paper_checked", last_day=str(book.day) if book else None)
     except Exception:
         log.exception("paper_settlement_failed")
+        await paper.mark_error(deps.session_factory, True)
         owner = await fetch_owner_id(deps.session_factory)
         if owner and await paper.needs_warning(deps.session_factory, today):
             await send_alert(deps, bot, owner,

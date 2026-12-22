@@ -50,16 +50,13 @@ def format_deals(active: list[DealRecord], accepted: list[DealRecord],
         lines.append("")
     if closed:
         lines.append("📕 <b>Закрытые:</b>")
-        # итог — по ВСЕМ закрытым; показываем только последние 10
-        total = sum((d.result_pct or Decimal("0")) for d in closed)
         for d in closed[-10:]:
-            res = d.result_pct if d.result_pct is not None else Decimal("0")
+            res = d.result_pct
             days = (d.closed_at - (d.opened_at or d.proposed_at)).days
-            mark = "✅" if res >= 0 else "❌"
-            lines.append(f"№{d.deal_no} {d.ticker} · "
-                         f"{'+' if res >= 0 else ''}{res}% за {days} дн {mark}")
-        lines += ["", f"Итог по всем закрытым ({len(closed)}): "
-                      f"{'+' if total >= 0 else ''}{total}%"]
+            change = f"≈{res:+}%" if res is not None else "нет цены выхода"
+            lines.append(f"№{d.deal_no} {d.ticker} · {change} за {days} дн")
+        lines += ["", f"Всего закрыто {len(closed)}. Оценки по котировке при закрытии "
+                  "карточки могут отличаться от цены продажи у брокера."]
     if not active and not accepted and not closed:
         lines.append("Пока пусто. Идеи приходят сами, когда комитет находит "
                      "сделку; свои покупки я тоже подхвачу на утренней сверке.")
@@ -204,7 +201,7 @@ async def cb_sold(callback: CallbackQuery, deps: Deps) -> None:
         await session.commit()
     await callback.answer()
     await _drop_keyboard(callback)
-    res_txt = f" Результат: {'+' if result >= 0 else ''}{result}%." if result is not None else ""
+    res_txt = f" Оценка по котировке ≈{result:+}%." if result is not None else ""
     await callback.message.answer(
         f"📕 Сделка №{deal.deal_no} {deal.ticker} закрыта.{res_txt} /deals — все.")
 

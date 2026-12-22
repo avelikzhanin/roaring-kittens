@@ -114,12 +114,13 @@ async def count_calls_by_source(session: AsyncSession, source: str) -> int:
         select(func.count()).where(calls.c.source == source))).scalar_one()
 
 
-async def count_unscored(session: AsyncSession) -> int:
+async def count_unscored(session: AsyncSession, *, retro: bool = False) -> int:
     """Скорибельные вызовы без единой оценки (NULL-price не считаем — они не зреют)."""
     any_score = exists(select(1).where(call_scores.c.call_id == calls.c.id))
     return (await session.execute(
         select(func.count()).select_from(calls)
-        .where(~any_score, calls.c.price_at_call.isnot(None)))).scalar_one()
+        .where(~any_score, calls.c.price_at_call.isnot(None),
+               calls.c.source == "retro" if retro else calls.c.source != "retro"))).scalar_one()
 
 
 @dataclass(frozen=True)

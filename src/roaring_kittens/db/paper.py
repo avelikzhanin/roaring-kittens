@@ -4,7 +4,7 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from roaring_kittens.db.tables import bot_state, paper_days, paper_signals
@@ -13,6 +13,21 @@ from roaring_kittens.paper.engine import STRATEGY, Book, Signal
 MSK = ZoneInfo("Europe/Moscow")
 START_KEY = f"paper_start_{STRATEGY}"
 WARNING_KEY = f"paper_warning_{STRATEGY}"
+ERROR_KEY = f"paper_error_{STRATEGY}"
+
+
+async def last_error(session) -> bool:
+    return bool(await session.scalar(select(bot_state.c.value).where(bot_state.c.key == ERROR_KEY)))
+
+
+async def mark_error(factory, failed: bool) -> None:
+    async with factory() as session:
+        if failed:
+            await session.execute(insert(bot_state).values(key=ERROR_KEY, value="failed")
+                                  .on_conflict_do_nothing(index_elements=["key"]))
+        else:
+            await session.execute(delete(bot_state).where(bot_state.c.key == ERROR_KEY))
+        await session.commit()
 
 
 async def needs_warning(factory, today: date) -> bool:
@@ -47,6 +62,14 @@ async def latest(session) -> Book | None:
                                .where(paper_days.c.strategy == STRATEGY)
                                .order_by(paper_days.c.day.desc()).limit(1))
     return Book.model_validate(row) if row else None
+
+
+async def recent_activity(session) -> list[Book]:
+    rows = await session.scalars(select(paper_days.c.book).where(
+        paper_days.c.strategy == STRATEGY,
+        func.jsonb_array_length(paper_days.c.book["events"]) > 0,
+    ).order_by(paper_days.c.day.desc()).limit(12))
+    return [Book.model_validate(row) for row in rows]
 
 
 async def pending_signals(session, since: date) -> list[Signal]:

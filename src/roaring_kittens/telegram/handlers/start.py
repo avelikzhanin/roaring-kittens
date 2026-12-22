@@ -16,7 +16,7 @@ MAIN_MENU = ReplyKeyboardMarkup(
     keyboard=[
         [KeyboardButton(text="📊 Портфель"), KeyboardButton(text="💼 Сделки")],
         [KeyboardButton(text="📅 Дайджест"), KeyboardButton(text="💡 Спросить")],
-        [KeyboardButton(text="❓ Помощь")],
+        [KeyboardButton(text="📈 Стратегия"), KeyboardButton(text="❓ Помощь")],
     ],
     resize_keyboard=True,
 )
@@ -32,7 +32,9 @@ HELP_TEXT = (
     "• <code>/deals</code> — идеи, открытые сделки с уровнями, закрытые с результатом\n\n"
     "<b>💡 Спросить (доступно всем, гости — 10/день):</b>\n"
     "• Кнопка «💡 Спросить» или <code>/ask SBER почему падает?</code>\n"
-    "• <code>/track</code> — мой послужной список vs индекс, включая промахи\n\n"
+    "• <code>/performance</code> — как меняются виртуальные 100 000 ₽ сканера\n"
+    "• <code>/method</code> — правила виртуальной торговли\n"
+    "• <code>/track</code> — точность прогнозов против IMOEX, включая промахи\n\n"
     "<b>Для подключённых (инвайт-код + свой Tinkoff-токен):</b>\n"
     "• <code>/portfolio</code> — портфель и P&amp;L · <code>/digest</code> — сводка (сама в 9:00)\n"
     "• <code>/council ТИКЕР</code> — полный разбор комитетом (4 аналитика + дебаты)\n"
@@ -78,7 +80,7 @@ async def cmd_start(message: Message, command: CommandObject, deps: Deps,
 
     await message.answer(
         f"🐱📈 <b>Roaring Kittens</b>\n\nЯ AI-аналитик по Мосбирже.\n{intro}\n\n"
-        "Команды: /ask /portfolio /digest /help",
+        "Команды: /ask /portfolio /performance /digest /help",
         reply_markup=MAIN_MENU,
     )
 
