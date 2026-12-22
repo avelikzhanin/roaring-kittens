@@ -13,7 +13,7 @@ from roaring_kittens.broker.models import Candle, PortfolioSnapshot
 from roaring_kittens.committee.schemas import Proposal, RiskReview
 from roaring_kittens.db.deals import list_deals
 from roaring_kittens.db.owner import claim_owner
-from roaring_kittens.db.tables import bot_state
+from roaring_kittens.db.tables import bot_state, paper_signals
 from roaring_kittens.db.users import upsert_user
 from roaring_kittens.universe.universe import Instrument
 
@@ -64,6 +64,11 @@ async def test_morning_scan_to_deal(db_session_factory, scripted_council_llm,
     assert deps.embedder.embed.await_count == 1  # только сохранение, без личной памяти
     async with db_session_factory() as session:
         deals = await list_deals(session, 42, statuses=("proposed",))
+        captured = (await session.execute(select(paper_signals))).all()
+        assert len(captured) == int(approve)
+        if approve:
+            assert captured[0].run_id == deals[0].council_run_id
+            assert captured[0].lot == 10 and captured[0].stop == 260
         value = await session.scalar(select(bot_state.c.value).where(
             bot_state.c.key == scanner_health.RESULT_KEY))
     if approve:

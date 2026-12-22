@@ -147,7 +147,7 @@ async def _scan(deps, bot, owner_id: int, today: date) -> str:
         # Общая идея рассылается всем. Исключаем личную память владельца.
         ctx = await build_council_context(deps, instrument, owner_id, today=today,
                                           include_memory=False, broker=None)
-        outcome = await run_council_flow(deps, instrument, owner_id, ctx=ctx)
+        outcome = await run_council_flow(deps, instrument, owner_id, ctx=ctx, scanner=True)
     except Exception as exc:
         log.error("scanner_council_failed", ticker=best[0], error=str(exc))
         return "council_error"

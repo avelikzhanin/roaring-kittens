@@ -17,7 +17,7 @@ async def db_session_factory():
     conn = await asyncpg.connect(raw)
     await conn.execute(schema)
     await conn.execute(
-        "TRUNCATE news_events, usage_log, bot_state, council_runs, call_scores, "
+        "TRUNCATE paper_signals, paper_days, news_events, usage_log, bot_state, council_runs, call_scores, "
         "calls, theses, insights, watchlists, alert_buffer, users, invites, deals")
     await conn.close()
 

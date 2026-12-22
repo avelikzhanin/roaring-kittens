@@ -164,3 +164,25 @@ CREATE TABLE IF NOT EXISTS usage_log (
 );
 CREATE INDEX IF NOT EXISTS idx_usage_ts ON usage_log (timestamp DESC);
 ALTER TABLE usage_log ADD COLUMN IF NOT EXISTS user_id BIGINT;
+
+-- Only new scanner decisions. One row per committee, independent of recipients.
+CREATE TABLE IF NOT EXISTS paper_signals (
+    run_id UUID PRIMARY KEY REFERENCES council_runs(id),
+    strategy TEXT NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ticker TEXT NOT NULL,
+    figi TEXT NOT NULL,
+    lot INTEGER NOT NULL,
+    stop NUMERIC NOT NULL,
+    target NUMERIC NOT NULL
+);
+CREATE TABLE IF NOT EXISTS paper_days (
+    strategy TEXT NOT NULL,
+    day DATE NOT NULL,
+    book JSONB NOT NULL,
+    inputs JSONB NOT NULL,
+    PRIMARY KEY (strategy, day)
+);
+INSERT INTO bot_state (key, value)
+VALUES ('paper_start_scanner-v1', to_char(now() AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'))
+ON CONFLICT (key) DO NOTHING;

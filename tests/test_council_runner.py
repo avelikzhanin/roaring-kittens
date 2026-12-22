@@ -12,7 +12,8 @@ async def test_runner_returns_outcome_and_persists(council_ctx, scripted_council
     stages = []
     saved = {}
 
-    async def fake_persist(deps, instrument, asked_by, ctx, state):
+    async def fake_persist(deps, instrument, asked_by, ctx, state, *, scanner):
+        assert not scanner
         saved["state"] = state
         return ("call-id", "run-id")
 

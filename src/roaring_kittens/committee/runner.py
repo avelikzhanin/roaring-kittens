@@ -42,7 +42,7 @@ def next_stage_text(node: str, state: dict, ticker: str) -> str | None:
 
 
 async def _persist_council(deps, instrument: Instrument, asked_by: int,
-                           ctx: CouncilContext, state: dict):
+                           ctx: CouncilContext, state: dict, *, scanner: bool):
     """Одобренный вердикт → calls (+embedding); транскрипт (с meta) → council_runs."""
     proposal, risk = state["proposal"], state["risk"]
     call_id = run_id = None
@@ -76,6 +76,16 @@ async def _persist_council(deps, instrument: Instrument, asked_by: int,
         run_id = await save_council_run(session, ticker=instrument.ticker,
                                         asked_by=asked_by, transcript=transcript,
                                         call_id=call_id)
+        if scanner and risk.approved and proposal.action == "buy":
+            from roaring_kittens.db.paper import capture_signal
+            from roaring_kittens.deals_service import sanitize_levels
+
+            entry = ctx.tech.last_close if ctx.tech else None
+            if not entry or entry <= 0:
+                raise ValueError("Missing scanner reference price")
+            target, stop = sanitize_levels(entry=entry, target=proposal.target_price,
+                                           exit_price=proposal.exit_price)
+            await capture_signal(session, run_id, instrument, stop=stop, target=target)
         await session.commit()
     return call_id, run_id
 
@@ -83,7 +93,7 @@ async def _persist_council(deps, instrument: Instrument, asked_by: int,
 async def run_council_flow(deps, instrument: Instrument, asked_by: int,
                            ctx: CouncilContext | None = None,
                            on_stage: OnStage | None = None,
-                           broker=None) -> CouncilOutcome:
+                           broker=None, *, scanner: bool = False) -> CouncilOutcome:
     if ctx is None:
         ctx = await build_council_context(deps, instrument, asked_by,
                                           today=date.today(), broker=broker)
@@ -101,7 +111,8 @@ async def run_council_flow(deps, instrument: Instrument, asked_by: int,
                         pass
     call_id = run_id = None
     try:  # персист не должен ронять ответ
-        call_id, run_id = await _persist_council(deps, instrument, asked_by, ctx, state)
+        call_id, run_id = await _persist_council(deps, instrument, asked_by, ctx, state,
+                                                 scanner=scanner)
     except Exception as exc:
         log.error("council_persist_failed", ticker=instrument.ticker, error=str(exc))
     return CouncilOutcome(state=state, proposal=state["proposal"], risk=state["risk"],

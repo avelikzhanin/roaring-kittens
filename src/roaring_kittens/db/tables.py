@@ -1,10 +1,30 @@
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import (TIMESTAMP, BigInteger, Boolean, Column, Float, ForeignKey,
+from sqlalchemy import (TIMESTAMP, BigInteger, Boolean, Column, Date, Float, ForeignKey,
                         Integer, LargeBinary, MetaData, Numeric, String, Table, Text,
                         text)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 
 metadata = MetaData()
+
+paper_signals = Table(
+    "paper_signals", metadata,
+    Column("run_id", UUID(as_uuid=True), ForeignKey("council_runs.id"), primary_key=True),
+    Column("strategy", Text, nullable=False),
+    Column("recorded_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    Column("ticker", Text, nullable=False),
+    Column("figi", Text, nullable=False),
+    Column("lot", Integer, nullable=False),
+    Column("stop", Numeric, nullable=False),
+    Column("target", Numeric, nullable=False),
+)
+
+paper_days = Table(
+    "paper_days", metadata,
+    Column("strategy", Text, primary_key=True),
+    Column("day", Date, primary_key=True),
+    Column("book", JSONB, nullable=False),
+    Column("inputs", JSONB, nullable=False),
+)
 
 calls = Table(
     "calls", metadata,

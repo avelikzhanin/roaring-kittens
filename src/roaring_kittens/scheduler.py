@@ -23,6 +23,7 @@ from roaring_kittens.news.matching import match_tickers
 from roaring_kittens.news.repository import save_news
 from roaring_kittens.news.rss import fetch_feed
 from roaring_kittens.news.sources import SOURCES
+from roaring_kittens.paper.job import paper_job
 from roaring_kittens.positions_sync import sync_positions
 from roaring_kittens.price_watch import price_watch_job
 from roaring_kittens.reflection import weekly_reflection_job
@@ -493,6 +494,9 @@ def build_scheduler(deps: Deps, bot) -> AsyncIOScheduler:
                       id="morning_digest", max_instances=1, coalesce=True)
     scheduler.add_job(score_due_calls, "cron", hour=23, minute=45, args=[deps],
                       id="score_calls", max_instances=1, coalesce=True)
+    scheduler.add_job(paper_job, "cron", hour="8,12,20", minute=5, args=[deps, bot],
+                      next_run_time=datetime.now(timezone.utc) + timedelta(seconds=15),
+                      id="paper", max_instances=1, coalesce=True)
     scheduler.add_job(sync_positions, "cron", hour=8, minute=50, args=[deps, bot],
                       id="positions_sync", max_instances=1, coalesce=True)
     scheduler.add_job(weekly_reflection_job, "cron", day_of_week="sun",
