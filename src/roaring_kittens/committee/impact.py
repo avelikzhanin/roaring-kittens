@@ -3,9 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from roaring_kittens.ai.models import ANALYSIS_MODEL
 from roaring_kittens.news.models import NewsItem
-
-IMPACT_MODEL = "gpt-4o-mini"
 
 IMPACT_SYSTEM = """Ты оцениваешь значимость свежих новостей для КОНКРЕТНОЙ акции Мосбиржи.
 Категории:
@@ -30,7 +29,7 @@ class ImpactCheck(BaseModel):
 async def run_impact_check(llm, ticker: str, news: list[NewsItem]) -> ImpactCheck:
     headlines = "\n".join(f"- {n.headline}" for n in news[:8])
     user = f"Тикер: {ticker}\n\nСвежие новости:\n{headlines}"
-    return await llm.parse(model=IMPACT_MODEL, operation="impact_check",
+    return await llm.parse(model=ANALYSIS_MODEL, operation="impact_check",
                            messages=[{"role": "system", "content": IMPACT_SYSTEM},
                                      {"role": "user", "content": user}],
                            schema=ImpactCheck)

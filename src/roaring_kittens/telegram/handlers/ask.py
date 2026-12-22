@@ -94,7 +94,7 @@ async def _analyze_and_edit(progress: Message, deps: Deps, instrument: Instrumen
     mode = "ok"
     if registered:
         state, _, _ = await budget_state(deps, asked_by)
-        # blocked НЕ оставляет полный gpt-4o: /ask деградирует до mini
+        # В режиме blocked быстрый /ask остаётся доступен с минимальными затратами
         mode = "econom" if state in ("econom", "blocked") else "ok"
     try:
         candles = await deps.broker.get_daily_candles(instrument.figi)

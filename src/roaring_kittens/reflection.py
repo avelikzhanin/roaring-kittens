@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import structlog
 from pydantic import BaseModel, Field
 
+from roaring_kittens.ai.models import ANALYSIS_MODEL
 from roaring_kittens.ai.usage_context import use_user
 from roaring_kittens.db.calls import ScoredCall, get_scored_calls
 from roaring_kittens.db.insights import save_insight
@@ -12,8 +13,6 @@ from roaring_kittens.db.theses import ThesisRecord, get_recently_closed
 from roaring_kittens.telegram.formatting import esc
 
 log = structlog.get_logger()
-
-REFLECTION_MODEL = "gpt-4o"
 
 REFLECTION_SYSTEM = """Ты — рефлексивный агент инвест-бота. Перед тобой итоги недели:
 закрытые тезисы (с фактическим результатом) и оценённые прошлые разборы (hit/miss vs IMOEX).
@@ -59,7 +58,7 @@ async def run_reflection(llm, closed: list[ThesisRecord],
     if not closed and not scored:
         return None
     return await llm.parse(
-        model=REFLECTION_MODEL, operation="weekly_reflection",
+        model=ANALYSIS_MODEL, operation="weekly_reflection",
         messages=[{"role": "system", "content": REFLECTION_SYSTEM},
                   {"role": "user", "content": build_reflection_user(closed, scored)}],
         schema=ReflectionOutput)

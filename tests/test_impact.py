@@ -16,7 +16,7 @@ class FakeLLM:
         return self.result
 
 
-async def test_impact_check_uses_mini():
+async def test_impact_check_uses_luna():
     llm = FakeLLM(ImpactCheck(impact="high", direction="bearish",
                               reasoning_short="дивы ниже консенсуса"))
     news = [NewsItem(source="rbc", url="https://x/1",
@@ -24,7 +24,7 @@ async def test_impact_check_uses_mini():
                      published_at=datetime.now(tz=timezone.utc), tickers=["VTBR"])]
     check = await run_impact_check(llm, "VTBR", news)
     assert check.impact == "high"
-    assert llm.calls == [("impact_check", "gpt-4o-mini")]
+    assert llm.calls == [("impact_check", "gpt-6-luna")]
 
 
 def test_decide_impact_action_matrix():

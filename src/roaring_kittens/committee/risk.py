@@ -1,9 +1,9 @@
 from decimal import Decimal
 
+from roaring_kittens.ai.models import REVIEW_MODEL
 from roaring_kittens.committee.context import CouncilContext
 from roaring_kittens.committee.schemas import Proposal, RiskReview
 
-RISK_MODEL = "gpt-5.6-terra"  # замена отключённого o4-mini (см. debate.py)
 MAX_POSITION_WEIGHT_PP = Decimal("15")
 OVERCONFIDENCE_THRESHOLD = 0.6
 
@@ -41,7 +41,7 @@ def build_risk_user(ctx: CouncilContext, proposal: Proposal, vetoes: list[str]) 
 async def run_risk(llm, ctx: CouncilContext, proposal: Proposal,
                    vetoes: list[str]) -> RiskReview:
     llm_review: RiskReview = await llm.parse(
-        model=RISK_MODEL, operation="council_risk",
+        model=REVIEW_MODEL, operation="council_risk",
         messages=[{"role": "system", "content": RISK_SYSTEM},
                   {"role": "user", "content": build_risk_user(ctx, proposal, vetoes)}],
         schema=RiskReview)

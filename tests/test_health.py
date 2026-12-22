@@ -85,7 +85,7 @@ async def test_llm_marks_model_dead_only_on_model_not_found():
         code = "model_not_found"
 
     errors = {"o4-mini": ModelGone("The model `o4-mini` has been deprecated"),
-              "gpt-4o": ConnectionError("network down")}
+              "gpt-6-luna": ConnectionError("network down")}
 
     async def parse(**kwargs):
         raise errors[kwargs["model"]]
@@ -103,7 +103,7 @@ async def test_llm_marks_model_dead_only_on_model_not_found():
             await LLM.parse.__wrapped__(llm, model="o4-mini", operation="t",
                                         messages=[], schema=Echo)
         with pytest.raises(ConnectionError):
-            await LLM.parse.__wrapped__(llm, model="gpt-4o", operation="t",
+            await LLM.parse.__wrapped__(llm, model="gpt-6-luna", operation="t",
                                         messages=[], schema=Echo)
         assert list(health.dead_models) == ["o4-mini"]
 

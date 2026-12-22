@@ -46,7 +46,7 @@ async def _budget_mode_for(deps, bot, uid: int) -> tuple[str, bool]:
     month = datetime.now(tz=timezone.utc).strftime("%Y-%m")
     if state != "ok" and (uid, month) not in _budget_notified:
         text = ("🟡 80% месячного AI-бюджета — до 1-го числа перехожу на "
-                "эконом-модели. /budget — детали."
+                "экономный режим. /budget — детали."
                 if state == "econom" else
                 "🔴 Месячный AI-бюджет исчерпан — тяжёлые разборы (комитет) "
                 "заблокированы до 1-го числа. /budget — детали.")

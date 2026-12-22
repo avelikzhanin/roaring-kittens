@@ -43,6 +43,6 @@ async def test_run_analyst_calls_llm_with_schema():
     assert report.stance == "bullish"
     kwargs = fake_llm.parse.call_args.kwargs
     assert kwargs["schema"] is AnalystReport
-    assert kwargs["model"] == "gpt-4o"
+    assert kwargs["model"] == "gpt-6-luna"
     assert kwargs["operation"] == "analyst"
     assert "temperature" not in kwargs  # дефолт модели, решение owner'а

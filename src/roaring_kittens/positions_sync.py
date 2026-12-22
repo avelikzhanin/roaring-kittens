@@ -106,7 +106,7 @@ async def _sync_user(deps, bot, owner_id: int, broker) -> None:
         suppressed = await get_recently_deleted_tickers(session, days=30,
                                                         owner_id=owner_id)
     actions = diff_positions(snap, active, suppressed=suppressed)
-    # Бюджет: blocked — авто-тезисы (LLM) не генерим; econom — драфты на mini
+    # Бюджет: blocked — авто-тезисы (LLM) не генерим; econom — упрощённый режим
     state, _, _ = await budget_state(deps, owner_id)
     if state == "blocked" and actions.to_draft:
         log.info("thesis_drafts_skipped_budget", user=owner_id,

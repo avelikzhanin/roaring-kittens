@@ -1,8 +1,7 @@
+from roaring_kittens.ai.models import REVIEW_MODEL
 from roaring_kittens.committee.context import CouncilContext
 from roaring_kittens.committee.schemas import DebateTurn, SpecialistView
 
-# o4-mini OpenAI отключил 23.10.2026; gpt-5.6-terra — его официальная замена
-DEBATE_MODEL = "gpt-5.6-terra"
 MAX_ROUNDS = 3
 
 BULL_SYSTEM = """Ты — Bull Researcher инвесткомитета. Твоя работа — построить СИЛЬНЕЙШИЙ
@@ -42,7 +41,7 @@ async def run_debate_turn(llm, ctx: CouncilContext, views: list[SpecialistView],
                           debate_log: list[dict], speaker: str) -> DebateTurn:
     system = BULL_SYSTEM if speaker == "bull" else BEAR_SYSTEM
     return await llm.parse(
-        model=DEBATE_MODEL, operation=f"council_debate_{speaker}",
+        model=REVIEW_MODEL, operation=f"council_debate_{speaker}",
         messages=[{"role": "system", "content": system},
                   {"role": "user", "content": build_debate_user(ctx, views, debate_log, speaker)}],
         schema=DebateTurn)

@@ -1,9 +1,8 @@
 from roaring_kittens.ai.llm import LLM
+from roaring_kittens.ai.models import ANALYSIS_MODEL
 from roaring_kittens.ai.schemas import AnalystReport
 from roaring_kittens.broker.tech import TechSummary
 from roaring_kittens.news.models import NewsItem
-
-ANALYST_MODEL = "gpt-4o"
 
 SYSTEM_PROMPT = """Ты — аналитик российского фондового рынка (Московская биржа).
 Твоя задача — дать честный, взвешенный разбор бумаги на основе ТОЛЬКО предоставленных данных.
@@ -49,5 +48,5 @@ async def run_analyst(llm: LLM, ticker: str, tech: TechSummary | None,
                       news: list[NewsItem], question: str | None,
                       position_note: str | None = None) -> AnalystReport:
     messages = build_analyst_messages(ticker, tech, news, question, position_note)
-    return await llm.parse(model=ANALYST_MODEL, operation="analyst",
+    return await llm.parse(model=ANALYSIS_MODEL, operation="analyst",
                            messages=messages, schema=AnalystReport)

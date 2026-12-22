@@ -4,6 +4,7 @@ import structlog
 from pydantic import BaseModel
 
 from roaring_kittens import health
+from roaring_kittens.ai.models import model_options
 from roaring_kittens.ai.pricing import estimate_cost
 from roaring_kittens.ai.usage_context import budget_mode, current_user_id
 from roaring_kittens.utils.retry import retry_async
@@ -12,9 +13,6 @@ log = structlog.get_logger()
 T = TypeVar("T", bound=BaseModel)
 
 UsageLogger = Callable[..., Awaitable[None]]  # (operation, model, input_tokens, output_tokens, cost_usd, user_id=None)
-
-# 80% бюджета: тяжёлые модели подменяются на дешёвые; reasoning- и mini-модели не трогаем
-ECONOM_MODEL_MAP = {"gpt-4o": "gpt-4o-mini", "gpt-4.1": "gpt-4o-mini"}
 
 
 class LLM:
@@ -35,9 +33,8 @@ class LLM:
     async def parse(self, *, model: str, operation: str,
                     messages: list[dict], schema: type[T],
                     temperature: float | None = None) -> T:
-        if budget_mode.get() == "econom":
-            model = ECONOM_MODEL_MAP.get(model, model)
         kwargs: dict[str, Any] = dict(model=model, messages=messages, response_format=schema)
+        kwargs.update(model_options(model, operation, budget_mode.get()))
         if temperature is not None:
             kwargs["temperature"] = temperature  # reasoning-модели (o-серия) не принимают — не передаём
         try:
@@ -47,12 +44,17 @@ class LLM:
                 health.note_dead_model(model, str(exc))
             raise
         u = resp.usage
-        cost = estimate_cost(model, u.prompt_tokens, u.completion_tokens)
+        details = getattr(u, "prompt_tokens_details", None)
+        cost = estimate_cost(model, u.prompt_tokens, u.completion_tokens,
+                             cached_tokens=getattr(details, "cached_tokens", 0) or 0)
         await self._log_usage(operation, model, u.prompt_tokens, u.completion_tokens,
                               cost, user_id=current_user_id.get())
         log.info("llm_call", operation=operation, model=model,
                  input=u.prompt_tokens, output=u.completion_tokens, cost=round(cost, 5))
-        return resp.choices[0].message.parsed
+        parsed = resp.choices[0].message.parsed
+        if parsed is None:
+            raise ValueError(f"No structured response for {operation}")
+        return parsed
 
 
 def make_db_usage_logger(session_factory) -> UsageLogger:

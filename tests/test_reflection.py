@@ -57,4 +57,4 @@ async def test_run_reflection_returns_output():
     llm = FakeLLM(out)
     result = await run_reflection(llm, [_closed_thesis()], [_scored()])
     assert result is out
-    assert llm.calls == [("weekly_reflection", "gpt-4o")]
+    assert llm.calls == [("weekly_reflection", "gpt-6-luna")]

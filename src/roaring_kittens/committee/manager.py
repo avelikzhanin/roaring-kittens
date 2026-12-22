@@ -1,7 +1,6 @@
+from roaring_kittens.ai.models import ANALYSIS_MODEL
 from roaring_kittens.committee.context import CouncilContext
 from roaring_kittens.committee.schemas import Proposal, SpecialistView
-
-PM_MODEL = "gpt-4o"
 
 PM_SYSTEM = """Ты — Portfolio Manager инвесткомитета. Ты не бык и не медведь — ты прагматик.
 Перед тобой мнения 4 специалистов и протокол дебатов Bull vs Bear. Прими решение в интересах
@@ -39,7 +38,7 @@ def build_manager_user(ctx: CouncilContext, views: list[SpecialistView],
 async def run_manager(llm, ctx: CouncilContext, views: list[SpecialistView],
                       debate_log: list[dict]) -> Proposal:
     return await llm.parse(
-        model=PM_MODEL, operation="council_manager",
+        model=ANALYSIS_MODEL, operation="council_manager",
         messages=[{"role": "system", "content": PM_SYSTEM},
                   {"role": "user", "content": build_manager_user(ctx, views, debate_log)}],
         schema=Proposal)

@@ -23,7 +23,7 @@ async def test_thesis_draft_op_and_model(council_ctx):
                               invalidation="отмена дивидендов", confidence=0.6))
     draft = await run_thesis_draft(llm, council_ctx)
     assert "дивидендная" in draft.thesis
-    assert llm.calls == [("thesis_draft", "gpt-4o")]
+    assert llm.calls == [("thesis_draft", "gpt-6-luna")]
 
 
 def _thesis():
@@ -43,7 +43,7 @@ async def test_thesis_check_uses_mini_and_returns_status():
                      tickers=["SBER"])]
     check = await run_thesis_check(llm, _thesis(), news)
     assert check.status == "invalidated"
-    assert llm.calls == [("thesis_check", "gpt-4o-mini")]
+    assert llm.calls == [("thesis_check", "gpt-6-luna")]
 
 
 def test_decide_validation_action():

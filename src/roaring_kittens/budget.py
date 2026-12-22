@@ -1,4 +1,4 @@
-"""Бюджет-гейт: 80% лимита -> эконом-модели, 100% -> блок тяжёлых циклов."""
+"""Бюджет-гейт: 80% лимита -> экономный режим, 100% -> блок тяжёлых циклов."""
 from decimal import Decimal
 
 from roaring_kittens.db.users import get_user, month_spend

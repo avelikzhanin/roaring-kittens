@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import structlog
 from pydantic import BaseModel, Field
 
+from roaring_kittens.ai.models import ANALYSIS_MODEL
 from roaring_kittens.broker.tech import compute_indicators
 from roaring_kittens.committee.context import CANDLES_DAYS, build_council_context
 from roaring_kittens.db.council import council_run_recently
@@ -24,7 +25,6 @@ log = structlog.get_logger()
 
 SCAN_TOP_N = 10
 SCORE_THRESHOLD = 70
-SCREEN_MODEL = "gpt-4o-mini"
 SCAN_EXCLUDE_HOURS = 24 * 7  # окно = 7-дневному guard'у идей (ревью: не 24ч)
 
 SCREEN_SYSTEM = """Ты — скринер акций Мосбиржи. По технике и свежим заголовкам оцени,
@@ -67,7 +67,7 @@ async def _screen_one(deps, instrument) -> ScreenVerdict | None:
                 f"объём/среднему={ind.volume_ratio}\n"
                 f"Заголовки за 24ч:\n{headlines}")
         return await deps.llm.parse(
-            model=SCREEN_MODEL, operation="scanner_screen",
+            model=ANALYSIS_MODEL, operation="scanner_screen",
             messages=[{"role": "system", "content": SCREEN_SYSTEM},
                       {"role": "user", "content": user}],
             schema=ScreenVerdict)

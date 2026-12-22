@@ -1,12 +1,11 @@
-"""Валидация тезиса свежими новостями (gpt-4o-mini, копейки)."""
+"""Валидация тезиса свежими новостями."""
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from roaring_kittens.ai.models import ANALYSIS_MODEL
 from roaring_kittens.db.theses import ThesisRecord
 from roaring_kittens.news.models import NewsItem
-
-CHECK_MODEL = "gpt-4o-mini"
 
 CHECK_SYSTEM = """Ты проверяешь, не сломали ли свежие новости КОНКРЕТНЫЙ инвестиционный тезис.
 Строгие правила:
@@ -32,7 +31,7 @@ async def run_thesis_check(llm, thesis: ThesisRecord,
             f"Тезис: {thesis.thesis}\n"
             f"Триггер инвалидации: {thesis.invalidation}\n\n"
             f"Свежие новости:\n{headlines}")
-    return await llm.parse(model=CHECK_MODEL, operation="thesis_check",
+    return await llm.parse(model=ANALYSIS_MODEL, operation="thesis_check",
                            messages=[{"role": "system", "content": CHECK_SYSTEM},
                                      {"role": "user", "content": user}],
                            schema=ThesisCheck)

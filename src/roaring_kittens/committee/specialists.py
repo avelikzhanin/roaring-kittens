@@ -1,10 +1,9 @@
 import asyncio
 
+from roaring_kittens.ai.models import ANALYSIS_MODEL
 from roaring_kittens.committee.context import CouncilContext
 from roaring_kittens.committee.schemas import SpecialistView
 from roaring_kittens.news.models import NewsItem
-
-SPECIALIST_MODEL = "gpt-4o"
 
 _COMMON = """Ты — узкий специалист инвесткомитета по Мосбирже. Отвечай ТОЛЬКО по своей зоне.
 Опирайся ТОЛЬКО на предоставленные данные; не выдумывай числа и события.
@@ -39,7 +38,7 @@ def build_specialist_user(ctx: CouncilContext, role: str) -> str:
 
 async def run_specialist(llm, ctx: CouncilContext, role: str) -> SpecialistView:
     view = await llm.parse(
-        model=SPECIALIST_MODEL, operation=f"council_{role}",
+        model=ANALYSIS_MODEL, operation=f"council_{role}",
         messages=[{"role": "system", "content": ROLE_PROMPTS[role]},
                   {"role": "user", "content": build_specialist_user(ctx, role)}],
         schema=SpecialistView)

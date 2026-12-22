@@ -46,7 +46,7 @@ async def test_manager_op_and_model(council_ctx):
     llm = FakeLLM(PROPOSAL)
     p = await run_manager(llm, council_ctx, VIEWS, [])
     assert p.action == "buy"
-    assert llm.ops == [("council_manager", "gpt-4o")]
+    assert llm.ops == [("council_manager", "gpt-6-luna")]
 
 
 async def test_risk_hard_veto_overrides_llm_approval(council_ctx):

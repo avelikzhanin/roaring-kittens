@@ -5,6 +5,7 @@ import structlog
 from pydantic import BaseModel, Field
 
 from roaring_kittens.ai.analyst import run_analyst
+from roaring_kittens.ai.models import ANALYSIS_MODEL
 from roaring_kittens.broker.models import PortfolioSnapshot, Position
 from roaring_kittens.broker.tech import compute_tech_summary
 from roaring_kittens.db.calls import save_call
@@ -14,8 +15,6 @@ from roaring_kittens.news.repository import get_news_for_tickers
 from roaring_kittens.telegram.formatting import STANCE_EMOJI, format_portfolio
 
 log = structlog.get_logger()
-
-DIGEST_MODEL = "gpt-4o"
 
 
 class DigestSummary(BaseModel):
@@ -145,7 +144,7 @@ async def run_morning_digest(deps: Deps, bot, chat_id: int, broker=None,
         positions = ", ".join(f"{p.ticker} ({p.pnl_pct:+}%)" for p in snap.positions)
         try:
             result = await deps.llm.parse(
-                model=DIGEST_MODEL, operation="morning_digest",
+                model=ANALYSIS_MODEL, operation="morning_digest",
                 messages=[{"role": "system", "content": DIGEST_SYSTEM},
                           {"role": "user", "content": f"Портфель: {positions}\n\nНовости:\n{headlines}"}],
                 schema=DigestSummary,

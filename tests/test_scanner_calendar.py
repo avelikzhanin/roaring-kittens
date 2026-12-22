@@ -1,10 +1,10 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from roaring_kittens import scanner
+from roaring_kittens import deals_service, scanner
 from roaring_kittens.broker import tinkoff_client
 
 DAY = date(2026, 12, 22)
@@ -57,3 +57,17 @@ async def test_no_successful_screen_is_an_error(monkeypatch):
     monkeypatch.setattr(scanner, "council_run_recently", AsyncMock(return_value=False))
     monkeypatch.setattr(scanner, "_screen_one", AsyncMock(return_value=None))
     assert await scanner._scan(deps, None, 42, DAY) == "screen_error"
+
+
+async def test_stale_snapshot_must_not_generate_a_deal(monkeypatch):
+    deps = NS(session_factory=MagicMock())
+    monkeypatch.setattr(deals_service, "get_user_broker", AsyncMock(return_value=object()))
+    monkeypatch.setattr(deals_service, "get_cached_portfolio",
+                        AsyncMock(return_value=NS(positions=[])))
+    monkeypatch.setattr(deals_service, "cached_portfolio_age",
+                        lambda *_: timedelta(hours=2))
+    outcome = NS(proposal=NS(action="buy"), risk=NS(approved=True))
+    result = await deals_service.propose_deal_from_council(
+        deps, None, 42, NS(ticker="SBER"), outcome)
+    assert result == "failed"
+    deps.session_factory.assert_not_called()
