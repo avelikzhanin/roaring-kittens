@@ -108,8 +108,12 @@ class TinkoffBroker:
                                   if d.payment_date and d.payment_date.year > 1970
                                   else None),
                     amount=money_to_decimal(d.dividend_net),
+                    last_buy_date=(d.last_buy_date.date()
+                                   if d.last_buy_date and d.last_buy_date.year > 1970 else None),
+                    currency=d.dividend_net.currency.lower(),
                 )
                 for d in resp.dividends
+                if d.dividend_type.lower() not in {"cancelled", "canceled"}
             ]
 
     async def get_last_prices(self, figis: list[str]) -> dict[str, Decimal]:

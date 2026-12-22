@@ -24,6 +24,8 @@ class PortfolioSnapshot:
 class DividendItem:
     payment_date: date | None
     amount: Decimal
+    last_buy_date: date | None = None
+    currency: str = "rub"
 
 
 @dataclass(frozen=True)
