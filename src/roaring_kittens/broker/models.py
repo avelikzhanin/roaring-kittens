@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 
@@ -26,6 +26,14 @@ class DividendItem:
     amount: Decimal
     last_buy_date: date | None = None
     currency: str = "rub"
+
+
+@dataclass(frozen=True)
+class MinuteBar:
+    start: datetime
+    open: Decimal
+    close: Decimal
+    volume: int
 
 
 @dataclass(frozen=True)

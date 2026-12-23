@@ -41,6 +41,19 @@ CREATE TABLE IF NOT EXISTS news_impacts (
     PRIMARY KEY (event_id, ticker)
 );
 
+-- One immutable choice of instrument per fresh story, independent of AI or users.
+CREATE TABLE IF NOT EXISTS news_reactions (
+    event_id UUID NOT NULL REFERENCES news_events(id),
+    ticker TEXT NOT NULL,
+    figi TEXT NOT NULL,
+    next_due TIMESTAMPTZ,
+    revision INTEGER NOT NULL DEFAULT 0,
+    state JSONB NOT NULL,
+    PRIMARY KEY (event_id, ticker)
+);
+CREATE INDEX IF NOT EXISTS idx_news_reactions_due ON news_reactions (next_due)
+    WHERE next_due IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS calls (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),

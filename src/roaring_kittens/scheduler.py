@@ -21,6 +21,7 @@ from roaring_kittens.db.watchlist import list_watchlist
 from roaring_kittens.deps import Deps
 from roaring_kittens.digest.morning import run_morning_digest
 from roaring_kittens.news.poll import collect, unavailable_sources
+from roaring_kittens.news.reaction_job import TICKER_CAP, reaction_job
 from roaring_kittens.news.display import article_link
 from roaring_kittens.news.models import NewsItem
 from roaring_kittens.news.repository import record_impact
@@ -77,7 +78,7 @@ async def poll_news(deps: Deps, bot=None, crowd: bool | None = None) -> None:
             log.error("impact_scan_failed", error=str(exc))
 
 
-GENERIC_NEWS_TICKER_CAP = 3   # пост с 4+ тикерами = обзор рынка, не событие компании
+GENERIC_NEWS_TICKER_CAP = TICKER_CAP
 WEAKENED_COOLDOWN = timedelta(hours=24)
 
 
@@ -491,6 +492,8 @@ def build_scheduler(deps: Deps, bot) -> AsyncIOScheduler:
                       id="poll_news", max_instances=1, coalesce=True)
     scheduler.add_job(poll_news, "interval", minutes=5, args=[deps, None, True],
                       id="poll_crowd", max_instances=1, coalesce=True)
+    scheduler.add_job(reaction_job, "cron", second=20, args=[deps],
+                      id="news_reactions", max_instances=1, coalesce=True)
     scheduler.add_job(drain_pending_job, "cron", hour="9-21", minute=15,
                       args=[deps, bot],
                       id="drain_pending", max_instances=1, coalesce=True)

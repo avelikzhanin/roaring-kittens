@@ -6,6 +6,7 @@ import structlog
 from sqlalchemy import delete, func, select
 
 from roaring_kittens.db.tables import news_polls
+from roaring_kittens.news.reaction_job import capture
 from roaring_kittens.news.models import NewsItem
 from roaring_kittens.news.repository import insert_stories
 from roaring_kittens.news.routing import FRESH, classify
@@ -15,7 +16,7 @@ from roaring_kittens.news.sources import CROWD_SOURCES, SOURCES
 log = structlog.get_logger()
 
 
-async def _store(factory, source, raw, aliases, now) -> list[NewsItem]:
+async def _store(factory, source, raw, aliases, now, top=None) -> list[NewsItem]:
     relevant = [i for i in raw if classify(i, aliases, now)]
     stamps = [i.published_at for i in raw if i.published_at <= now]
     async with factory() as session:
@@ -26,13 +27,21 @@ async def _store(factory, source, raw, aliases, now) -> list[NewsItem]:
         rotated = bool(previous and stamps and min(stamps) > previous)
         new, repeats = await insert_stories(session, relevant)
         fresh = [i for i in new if now - i.published_at <= FRESH]
+        tracked = 0
+        if fresh and source not in CROWD_SOURCES:
+            try:
+                async with session.begin_nested():
+                    tracked = await capture(session, fresh, top or {})
+            except Exception:
+                log.exception("news_reaction_capture_failed", source=source)
         counts = dict(source=source, ok=bool(stamps), fetched=len(raw), relevant=len(relevant),
                       rotated=rotated,
                       inserted=len(new), repeats=repeats, stale=len(new) - len(fresh))
         await session.execute(news_polls.insert().values(newest=max(stamps, default=None), **counts))
         await session.commit()
     lag = [int((now - i.published_at).total_seconds()) for i in fresh]
-    log.info("news_polled", **counts, fresh=len(fresh), max_lag_s=max(lag, default=None))
+    log.info("news_polled", **counts, fresh=len(fresh), max_lag_s=max(lag, default=None),
+             tracked=tracked)
     return fresh if source not in CROWD_SOURCES else []
 
 
@@ -42,13 +51,15 @@ async def collect(deps, crowd: bool | None = None) -> list[NewsItem]:
                                    return_exceptions=True)
     now = datetime.now(timezone.utc)
     aliases = deps.universe.alias_map()
+    from roaring_kittens.scanner import SCAN_TOP_N
+    top = {i.ticker: i.figi for i in deps.universe.top_by_weight(SCAN_TOP_N)}
     fresh = []
     for (source, _), raw in zip(feeds, results, strict=True):
         if isinstance(raw, BaseException):
             log.warning("news_parse_failed", source=source, error=type(raw).__name__)
             raw = []
         try:
-            fresh.extend(await _store(deps.session_factory, source, raw, aliases, now))
+            fresh.extend(await _store(deps.session_factory, source, raw, aliases, now, top))
         except Exception:
             log.exception("news_store_failed", source=source)
     log.info("news_poll_done", fresh_facts=len(fresh))

@@ -36,7 +36,7 @@ async def test_real_time_collection_repeats_market_and_no_subscribers(db_session
             return [story(source, "blog", "ВТБ одобрил дивиденды 5,2 рубля")]
         raise ValueError("MOEX feed unavailable")
 
-    stock = NS(ticker="VTBR")
+    stock = NS(ticker="VTBR", figi="VTBR-figi")
     deps = NS(session_factory=db_session_factory, universe=NS(
         top_by_weight=lambda n: [stock], alias_map=lambda: {"VTBR": frozenset({"втб"})},
         resolve=lambda q: stock), llm=NS(parse=AsyncMock(return_value=ImpactCheck(

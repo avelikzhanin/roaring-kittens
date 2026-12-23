@@ -2,7 +2,7 @@ from aiogram import Router
 
 from roaring_kittens.telegram.handlers import (
     admin, ask, budget_cmd, council, deals, digest, news, onboarding, performance, portfolio, seed,
-    start, thesis, track, watchlist,
+    reaction, start, thesis, track, watchlist,
 )
 
 all_routers = Router()
@@ -15,6 +15,7 @@ all_routers.include_router(digest.router)
 all_routers.include_router(track.router)
 all_routers.include_router(performance.router)
 all_routers.include_router(news.router)
+all_routers.include_router(reaction.router)
 all_routers.include_router(seed.router)
 all_routers.include_router(council.router)
 all_routers.include_router(thesis.router)

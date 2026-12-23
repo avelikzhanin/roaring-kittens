@@ -33,6 +33,7 @@ async def cmd_news(message: Message, deps: Deps, command: CommandObject | None =
         lines.extend(f"• {article_link(i)}" for i in items)
         if not items:
             lines.append("Публикаций по бумаге за неделю в наших лентах нет.")
+        lines += ["", f"Движение цены — <code>/reaction {esc(inst.ticker)}</code>"]
     else:
         since = now - timedelta(hours=24)
         top = [i.ticker for i in deps.universe.top_by_weight(SCAN_TOP_N)]
@@ -53,6 +54,7 @@ async def cmd_news(message: Message, deps: Deps, command: CommandObject | None =
         if not background:
             lines.append("Других публикаций по выбранным темам за сутки нет.")
         lines += ["", "Оценка влияния не означает сигнал к сделке.",
+                  "/reaction — что произошло с ценами после новостей",
                   "По бумаге за неделю — <code>/news SBER</code>",
                   "Уведомления для подключённых — <code>/watch SBER</code>"]
     await message.answer("\n".join(lines), disable_web_page_preview=True)

@@ -112,6 +112,16 @@ news_polls = Table(
       ("fetched", "relevant", "inserted", "repeats", "stale")),
 )
 
+news_reactions = Table(
+    "news_reactions", metadata,
+    Column("event_id", UUID(as_uuid=True), ForeignKey("news_events.id"), primary_key=True),
+    Column("ticker", Text, primary_key=True),
+    Column("figi", Text, nullable=False),
+    Column("next_due", TIMESTAMP(timezone=True)),
+    Column("revision", Integer, nullable=False, server_default=text("0")),
+    Column("state", JSONB, nullable=False),
+)
+
 news_impacts = Table(
     "news_impacts", metadata,
     Column("event_id", UUID(as_uuid=True), ForeignKey("news_events.id"), primary_key=True),

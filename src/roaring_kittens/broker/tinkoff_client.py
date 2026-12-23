@@ -2,10 +2,11 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 from tinkoff.invest import AsyncClient, CandleInterval
+from tinkoff.invest.schemas import CandleSource
 from tinkoff.invest.utils import money_to_decimal, now, quotation_to_decimal
 
 from roaring_kittens import health
-from roaring_kittens.broker.models import Candle, DividendItem, PortfolioSnapshot, Position
+from roaring_kittens.broker.models import Candle, DividendItem, MinuteBar, PortfolioSnapshot, Position
 from roaring_kittens.utils.retry import retry_async
 
 
@@ -90,6 +91,21 @@ class TinkoffBroker:
                 )
                 for c in resp.candles if c.is_complete
             ]
+
+    async def minute_bars(self, figi: str, start: datetime, end: datetime) -> list[MinuteBar]:
+        """Exchange minutes in [start, end). The reaction worker handles delayed retries."""
+        if not timedelta(minutes=2) <= end - start <= timedelta(hours=12):
+            raise ValueError("Invalid minute window")
+        async with AsyncClient(self._token) as client:
+            response = await client.market_data.get_candles(
+                figi=figi, from_=start, to=end,
+                interval=CandleInterval.CANDLE_INTERVAL_1_MIN,
+                candle_source_type=CandleSource.CANDLE_SOURCE_EXCHANGE,
+            )
+        return [
+            MinuteBar(c.time, quotation_to_decimal(c.open), quotation_to_decimal(c.close), c.volume)
+            for c in response.candles if c.is_complete and start <= c.time < end
+        ]
 
     @health.track
     @retry_async(attempts=3, base_delay=1.0)
