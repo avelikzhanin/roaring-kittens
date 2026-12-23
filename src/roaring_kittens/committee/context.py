@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -14,12 +14,10 @@ from roaring_kittens.broker.tech import (
 from roaring_kittens.committee.memory import build_memory_note
 from roaring_kittens.db.calls import get_last_call
 from roaring_kittens.news.models import NewsItem
-from roaring_kittens.news.repository import get_news_for_tickers
+from roaring_kittens.news.repository import get_news_for_tickers, market_news
 from roaring_kittens.universe.universe import Instrument
 
 log = structlog.get_logger()
-
-from roaring_kittens.news.sources import CROWD_SOURCES
 
 NEWS_WINDOW_DAYS = 7
 CANDLES_DAYS = 90
@@ -37,6 +35,7 @@ class CouncilContext:
     position_weight_pct: Decimal | None
     prev_call_note: str | None
     memory_note: str | None = None
+    market: list[NewsItem] = field(default_factory=list)
 
 
 async def build_council_context(deps, instrument: Instrument, asked_by: int,
@@ -51,10 +50,12 @@ async def build_council_context(deps, instrument: Instrument, asked_by: int,
 
     since = datetime.now(tz=timezone.utc) - timedelta(days=NEWS_WINDOW_DAYS)
     async with deps.session_factory() as session:
-        news = await get_news_for_tickers(session, [instrument.ticker], since=since)
+        facts = await get_news_for_tickers(session, [instrument.ticker], since=since, limit=10)
+        crowd = await get_news_for_tickers(session, [instrument.ticker], since=since,
+                                           limit=10, crowd=True)
+        market = await market_news(session, datetime.now(timezone.utc) - timedelta(hours=24))
+        market = [n for n in market if not n.tickers][:3]
         prev = await get_last_call(session, instrument.ticker)
-    facts = [n for n in news if n.source not in CROWD_SOURCES]
-    crowd = [n for n in news if n.source in CROWD_SOURCES]
 
     try:
         divs = await deps.broker.get_dividends(instrument.figi)
@@ -90,4 +91,4 @@ async def build_council_context(deps, instrument: Instrument, asked_by: int,
                           news_facts=facts, crowd_posts=crowd,
                           dividend_summary=dividend_summary,
                           position_note=position_note, position_weight_pct=weight,
-                          prev_call_note=prev_note, memory_note=memory_note)
+                          prev_call_note=prev_note, memory_note=memory_note, market=market)

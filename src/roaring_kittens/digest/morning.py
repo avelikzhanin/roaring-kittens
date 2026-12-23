@@ -63,7 +63,8 @@ def build_digest_text(snap: PortfolioSnapshot, news_by_ticker: dict[str, list[Ne
         parts.append("📰 <b>Новости по позициям:</b>")
         for ticker, items in news_by_ticker.items():
             for n in items[:3]:
-                parts.append(f'• <b>{ticker}</b>: <a href="{n.url}">{n.headline}</a>')
+                from roaring_kittens.news.display import article_link
+                parts.append(f"• <b>{ticker}</b> · {article_link(n)}")
         parts.append("")
     else:
         parts.append("📰 По твоим позициям нет свежих новостей.\n")

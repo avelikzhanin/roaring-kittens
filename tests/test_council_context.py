@@ -37,8 +37,11 @@ class FakeBroker:
 
 
 async def test_build_context_splits_news_and_survives_empty_account(monkeypatch):
-    async def fake_news(session, tickers, since, limit=50):
-        return [_news("rbc", "факт"), _news("smartlab", "мнение")]
+    async def fake_news(session, tickers, since, limit=50, *, crowd=False):
+        return [_news("smartlab", "мнение") if crowd else _news("rbc", "факт")]
+
+    async def fake_market(session, since):
+        return [_news("cbr", "Ставка")]
 
     async def fake_last_call(session, ticker, within_days=7):
         return None
@@ -47,6 +50,7 @@ async def test_build_context_splits_news_and_survives_empty_account(monkeypatch)
         return None
 
     monkeypatch.setattr(ctx_mod, "get_news_for_tickers", fake_news)
+    monkeypatch.setattr(ctx_mod, "market_news", fake_market)
     monkeypatch.setattr(ctx_mod, "get_last_call", fake_last_call)
     monkeypatch.setattr(ctx_mod, "build_memory_note", fake_memory)
     broker = FakeBroker()

@@ -10,3 +10,4 @@ class NewsItem:
     body: str | None
     published_at: datetime
     tickers: list[str] = field(default_factory=list)
+    market_topic: str | None = None

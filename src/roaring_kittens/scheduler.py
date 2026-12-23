@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 
 import structlog
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.combining import OrTrigger
+from apscheduler.triggers.cron import CronTrigger
 
 from roaring_kittens.ai.usage_context import use_budget_mode, use_user
 from roaring_kittens.alerts import send_alert
@@ -18,11 +20,9 @@ from roaring_kittens.db.users import list_active_users
 from roaring_kittens.db.watchlist import list_watchlist
 from roaring_kittens.deps import Deps
 from roaring_kittens.digest.morning import run_morning_digest
-from roaring_kittens.news.filters import is_noise
-from roaring_kittens.news.matching import match_tickers
-from roaring_kittens.news.repository import save_news
-from roaring_kittens.news.rss import fetch_feed
-from roaring_kittens.news.sources import SOURCES
+from roaring_kittens.news.poll import collect, unavailable_sources
+from roaring_kittens.news.repository import record_impact
+from roaring_kittens.news.sources import LABELS
 from roaring_kittens.paper.job import paper_job
 from roaring_kittens.positions_sync import sync_positions
 from roaring_kittens.price_watch import price_watch_job
@@ -61,29 +61,8 @@ async def _budget_mode_for(deps, bot, uid: int) -> tuple[str, bool]:
             state != "blocked")
 
 
-async def poll_news(deps: Deps, bot=None) -> None:
-    alias_map = deps.universe.alias_map()
-    fresh_items = []  # ТОЛЬКО реально вставленные новости — точность вместо окна
-    now = datetime.now(tz=timezone.utc)
-    for source_id, url in SOURCES:
-        raw = await fetch_feed(url, source=source_id)
-        # спорт под брендом банка и «старые по адресу» статьи — не новости компании
-        items = [i for i in raw if not is_noise(i, now)]
-        for item in items:
-            item.tickers = match_tickers(f"{item.headline} {item.body or ''}", alias_map)
-        relevant = [i for i in items if i.tickers]
-        async with deps.session_factory() as session:
-            inserted_urls = await save_news(session, relevant)
-            await session.commit()
-        fresh_items += [i for i in relevant if i.url in set(inserted_urls)]
-        log.info("news_polled", source=source_id, fetched=len(raw),
-                 dropped_noise=len(raw) - len(items),
-                 relevant=len(relevant), inserted=len(inserted_urls))
-    log.info("news_poll_done", inserted=len(fresh_items))
-    # Crowd-посты (Смартлаб) — только сентименту комитета: в БД сохранены,
-    # но тезисы/алерты проверяем ФАКТАМИ (РБК, Интерфакс)
-    from roaring_kittens.news.sources import CROWD_SOURCES
-    fact_items = [i for i in fresh_items if i.source not in CROWD_SOURCES]
+async def poll_news(deps: Deps, bot=None, crowd: bool | None = None) -> None:
+    fact_items = await collect(deps, crowd)
     if bot is not None and fact_items:
         handled: dict[int, set[str]] = {}
         try:
@@ -227,7 +206,7 @@ async def _validate_one_thesis(deps, bot, thesis, news: list,
 async def _collect_impact_interests(deps,
                                     skip_by_user: dict[int, set[str]]
                                     ) -> dict[int, set[str]]:
-    """user -> тикеры интереса: (кэш-портфель ∪ его watchlist) − его тезисы − handled."""
+    """Пропускаем только реально обработанные новости, включая случаи с активным тезисом."""
     async with deps.session_factory() as session:
         users = await list_active_users(session)
     interests: dict[int, set[str]] = {}
@@ -243,7 +222,7 @@ async def _collect_impact_interests(deps,
             watched = set(await list_watchlist(session, uid))
             thesis_tickers = {t.ticker
                               for t in await get_active_theses(session, owner_id=uid)}
-        interest = (portfolio | watched) - thesis_tickers - skip_by_user.get(uid, set())
+        interest = (portfolio | watched | thesis_tickers) - skip_by_user.get(uid, set())
         if interest:
             interests[uid] = interest
     return interests
@@ -251,41 +230,51 @@ async def _collect_impact_interests(deps,
 
 async def impact_scan(deps, bot, fresh_items: list,
                       skip_by_user: dict[int, set[str]]) -> None:
-    """HIGH-impact реакция для тикеров портфеля/watchlist БЕЗ тезиса (те — у валидатора).
+    """Store impersonal top-ten observations, notify only interested users."""
+    from roaring_kittens.scanner import SCAN_TOP_N
 
-    Двухпроходный: классификация — ОДИН раз на тикер, системный кост (вне use_user);
-    реакция — каждому заинтересованному юзеру под его бюджетом."""
-    if not fresh_items:
-        return
     by_ticker: dict[str, list] = {}
     for item in fresh_items:
-        if len(item.tickers) > GENERIC_NEWS_TICKER_CAP:
-            continue
-        for t in item.tickers:
-            by_ticker.setdefault(t, []).append(item)
+        if len(item.tickers) <= GENERIC_NEWS_TICKER_CAP:
+            for t in item.tickers:
+                by_ticker.setdefault(t, []).append(item)
     if not by_ticker:
         return
+    top = {i.ticker for i in deps.universe.top_by_weight(SCAN_TOP_N)}
     interests = await _collect_impact_interests(deps, skip_by_user)
-    if not interests:
-        return
-    union: set[str] = set().union(*interests.values())
-    checked: dict[str, ImpactCheck] = {}
-    for ticker in sorted(set(by_ticker) & union):   # ПРОХОД 1: система платит
-        try:
-            checked[ticker] = await run_impact_check(deps.llm, ticker,
-                                                     by_ticker[ticker])
-        except Exception as exc:
-            log.error("impact_check_failed", ticker=ticker, error=str(exc))
-    for uid, tickers in interests.items():          # ПРОХОД 2: per-user реакция
+    wanted = top.union(*interests.values())
+    checked: dict[str, tuple[ImpactCheck, object]] = {}
+    priority = {"noise": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+    for ticker in sorted(set(by_ticker) & wanted):
+        for item in by_ticker[ticker]:
+            try:
+                # A decision must refer to the exact headline that triggered it.
+                check = await run_impact_check(deps.llm, ticker, [item])
+            except Exception:
+                log.exception("impact_check_failed", ticker=ticker)
+                continue
+            if ticker in top:
+                try:
+                    async with deps.session_factory() as session:
+                        await record_impact(session, ticker, item, check)
+                        await session.commit()
+                except Exception:
+                    log.exception("impact_save_failed", ticker=ticker)
+            log.info("news_assessed", ticker=ticker, source=item.source, impact=check.impact)
+            if ticker not in checked or priority[check.impact] > priority[checked[ticker][0].impact]:
+                checked[ticker] = check, item
+    for uid, tickers in interests.items():
+        relevant = tickers.intersection(checked)
+        if not relevant:
+            continue
         mode, heavy_ok = await _budget_mode_for(deps, bot, uid)
-        for ticker in sorted(tickers & set(checked)):
+        for ticker in sorted(relevant):
+            check, item = checked[ticker]
             try:
                 with use_user(uid), use_budget_mode(mode):
-                    await _react_for_user(deps, bot, uid, ticker, checked[ticker],
-                                          by_ticker[ticker], heavy_ok=heavy_ok)
+                    await _react_for_user(deps, bot, uid, ticker, check, [item], heavy_ok=heavy_ok)
             except Exception as exc:
-                log.error("impact_react_failed", user=uid, ticker=ticker,
-                          error=str(exc))
+                log.error("impact_react_failed", user=uid, ticker=ticker, error=str(exc))
 
 
 async def _react_for_user(deps, bot, uid: int, ticker: str, check,
@@ -295,16 +284,16 @@ async def _react_for_user(deps, bot, uid: int, ticker: str, check,
     action = decide_impact_action(check.impact, recent)
     if action == "nothing":
         return
-    headline = news[0].headline
+    from roaring_kittens.news.display import article_link
     text = (f"⚡️ <b>{check.impact.upper()} — {ticker}</b>\n"
-            f"{esc(headline)}\n{esc(check.reasoning_short)}")
+            f"{article_link(news[0])}\n{esc(check.reasoning_short)}")
     if action in ("council", "council_critical") and not heavy_ok:
         # бюджет исчерпан: честно говорим, почему без комитета
         action = "notify_critical" if action == "council_critical" else "notify"
         text += BUDGET_SKIPPED_NOTE
     elif action in ("notify", "notify_critical") and recent:
         # глобальный guard срезал комитет — подскажем, как получить свой разбор
-        text += (f"\nКомитет по этой новости уже собирался — "
+        text += (f"\nКомитет по этой бумаге уже собирался за последние сутки. "
                  f"/council {ticker} для своего разбора.")
     if action == "notify":
         await send_alert(deps, bot, uid, text)
@@ -436,6 +425,16 @@ async def health_job(deps: Deps, bot) -> None:
         await check_scanner(deps, bot, owner_id, now)
     except Exception as exc:
         log.error("scanner_health_failed", error=str(exc))
+    try:
+        missing = await unavailable_sources(deps.session_factory, now)
+        if missing and deps.news_warning_day != today:
+            labels = ", ".join(LABELS[s] for s in missing)
+            await send_alert(deps, bot, owner_id,
+                             f"🩺 Нет успешного чтения за 20 минут — {labels}. "
+                             "Проверка лент — /admin news")
+            deps.news_warning_day = today
+    except Exception:
+        log.exception("news_health_failed")
     gone = health.dead_models_to_alert(today)
     if gone:  # отключённая OpenAI модель: всё, что на ней, падает до правки кода
         names = "\n".join(f"• <code>{esc(m)}</code>" for m in gone)
@@ -481,8 +480,15 @@ def build_scheduler(deps: Deps, bot) -> AsyncIOScheduler:
     # misfire_grace_time: занятый процесс не должен молча пропускать cron-тики
     scheduler = AsyncIOScheduler(timezone=deps.settings.tz,
                                  job_defaults={"misfire_grace_time": 300})
-    scheduler.add_job(poll_news, "interval", minutes=5, args=[deps, bot],
+    facts = OrTrigger([
+        CronTrigger(day_of_week="mon-fri", hour="8-21", minute="*/2", timezone=deps.settings.tz),
+        CronTrigger(day_of_week="mon-fri", hour="0-7,22-23", minute="*/5", timezone=deps.settings.tz),
+        CronTrigger(day_of_week="sat,sun", minute="*/5", timezone=deps.settings.tz),
+    ])
+    scheduler.add_job(poll_news, facts, args=[deps, bot, False],
                       id="poll_news", max_instances=1, coalesce=True)
+    scheduler.add_job(poll_news, "interval", minutes=5, args=[deps, None, True],
+                      id="poll_crowd", max_instances=1, coalesce=True)
     scheduler.add_job(drain_pending_job, "cron", hour="9-21", minute=15,
                       args=[deps, bot],
                       id="drain_pending", max_instances=1, coalesce=True)

@@ -96,6 +96,26 @@ news_events = Table(
     Column("headline", Text, nullable=False),
     Column("body", Text),
     Column("url", Text, nullable=False, unique=True),
+    Column("market_topic", Text),
+    Column("is_repeat", Boolean, nullable=False, server_default=text("false")),
+)
+
+news_polls = Table(
+    "news_polls", metadata,
+    Column("checked_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    Column("source", Text, nullable=False),
+    Column("ok", Boolean, nullable=False),
+    *(Column(name, Integer, nullable=False) for name in
+      ("fetched", "relevant", "inserted", "repeats", "stale")),
+)
+
+news_impacts = Table(
+    "news_impacts", metadata,
+    Column("event_id", UUID(as_uuid=True), ForeignKey("news_events.id"), primary_key=True),
+    Column("ticker", Text, primary_key=True),
+    Column("assessed_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    Column("impact", Text, nullable=False),
+    Column("direction", Text, nullable=False),
 )
 
 council_runs = Table(

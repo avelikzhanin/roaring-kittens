@@ -14,6 +14,29 @@ CREATE TABLE IF NOT EXISTS news_events (
 );
 CREATE INDEX IF NOT EXISTS idx_news_published ON news_events (published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_news_tickers ON news_events USING gin (tickers);
+ALTER TABLE news_events ADD COLUMN IF NOT EXISTS market_topic TEXT;
+ALTER TABLE news_events ADD COLUMN IF NOT EXISTS is_repeat BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS idx_news_fetched ON news_events (fetched_at DESC);
+
+CREATE TABLE IF NOT EXISTS news_polls (
+    checked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    source TEXT NOT NULL,
+    ok BOOLEAN NOT NULL,
+    fetched INTEGER NOT NULL,
+    relevant INTEGER NOT NULL,
+    inserted INTEGER NOT NULL,
+    repeats INTEGER NOT NULL,
+    stale INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_news_polls_time ON news_polls (checked_at DESC);
+CREATE TABLE IF NOT EXISTS news_impacts (
+    event_id UUID NOT NULL REFERENCES news_events(id),
+    ticker TEXT NOT NULL,
+    assessed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    impact TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    PRIMARY KEY (event_id, ticker)
+);
 
 CREATE TABLE IF NOT EXISTS calls (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),

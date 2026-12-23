@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 from aiogram import Router
@@ -15,6 +16,7 @@ from roaring_kittens.users_service import invalidate_user_broker
 router = Router()
 
 USAGE = ("/admin invite — создать код\n"
+         "/admin news — задержки, повторы и сбои лент за сутки\n"
          "/admin users — юзеры и расходы\n"
          "/admin revoke ID — отключить\n"
          "/admin set_budget ID USD — лимит")
@@ -50,6 +52,12 @@ async def cmd_admin(message: Message, command: CommandObject, deps: Deps) -> Non
         await message.answer(USAGE)
         return
     sub = args[0]
+    if sub == "news":
+        from roaring_kittens.news.diagnostics import diagnostics
+        async with deps.session_factory() as session:
+            report = await diagnostics(session, datetime.now(timezone.utc))
+        await message.answer(report)
+        return
     async with deps.session_factory() as session:
         if sub == "invite":
             code = generate_invite_code()

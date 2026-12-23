@@ -68,9 +68,10 @@ def format_portfolio(snap: PortfolioSnapshot) -> str:
 
 
 def _format_sources(sources: list[NewsItem]) -> list[str]:
+    from roaring_kittens.news.display import article_link
     lines = ["", "📎 <b>Источники:</b>"]
     for n in sources[:5]:
-        lines.append(f'• <a href="{n.url}">{n.headline}</a> ({n.source})')
+        lines.append(f"• {article_link(n)}")
     return lines
 
 

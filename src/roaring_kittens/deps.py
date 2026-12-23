@@ -24,3 +24,4 @@ class Deps:
     alert_throttles: dict = field(default_factory=dict)  # chat_id -> AlertThrottle
     user_brokers: dict = field(default_factory=dict)     # user_id -> TinkoffBroker
     portfolio_cache: dict = field(default_factory=dict)  # user_id -> (monotonic, snap)
+    news_warning_day: str | None = None

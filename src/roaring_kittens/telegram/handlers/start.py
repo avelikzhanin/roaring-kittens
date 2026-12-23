@@ -16,7 +16,8 @@ MAIN_MENU = ReplyKeyboardMarkup(
     keyboard=[
         [KeyboardButton(text="📊 Портфель"), KeyboardButton(text="💼 Сделки")],
         [KeyboardButton(text="📅 Дайджест"), KeyboardButton(text="💡 Спросить")],
-        [KeyboardButton(text="📈 Стратегия"), KeyboardButton(text="❓ Помощь")],
+        [KeyboardButton(text="📈 Стратегия"), KeyboardButton(text="📰 Новости")],
+        [KeyboardButton(text="❓ Помощь")],
     ],
     resize_keyboard=True,
 )
@@ -32,6 +33,7 @@ HELP_TEXT = (
     "• <code>/deals</code> — идеи, открытые сделки с уровнями, закрытые с результатом\n\n"
     "<b>💡 Спросить (доступно всем, гости — 10/день):</b>\n"
     "• Кнопка «💡 Спросить» или <code>/ask SBER почему падает?</code>\n"
+    "• /news — рынок и топ-10 за сутки · <code>/news SBER</code> — за неделю по бумаге\n"
     "• <code>/performance</code> — как меняются виртуальные 100 000 ₽ сканера\n"
     "• <code>/method</code> — правила виртуальной торговли\n"
     "• <code>/track</code> — точность прогнозов против IMOEX, включая промахи\n\n"
@@ -43,7 +45,8 @@ HELP_TEXT = (
     "• <code>/watch ТИКЕР</code> / <code>/unwatch</code> / <code>/watchlist</code> — "
     "следить за бумагой без покупки\n"
     "• <code>/budget</code> — AI-бюджет · <code>/token</code> — сменить токен\n\n"
-    "<b>Для владельца:</b> <code>/admin</code> — юзеры и инвайты · "
+    "<b>Для владельца:</b> <code>/admin news</code> — здоровье лент · "
+    "<code>/admin</code> — юзеры и инвайты · "
     "<code>/insights</code> — уроки бота · <code>/seed_retro</code> — прогрев истории\n\n"
     "<b>Подключиться:</b> нужен инвайт-код от владельца — просто пришли его сюда."
 )
