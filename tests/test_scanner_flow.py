@@ -14,7 +14,7 @@ from roaring_kittens.committee.runner import _persist_council
 from roaring_kittens.committee.schemas import Proposal, RiskReview
 from roaring_kittens.db.deals import list_deals
 from roaring_kittens.db.owner import claim_owner
-from roaring_kittens.db.tables import bot_state, paper_signals
+from roaring_kittens.db.tables import bot_state, news_events, paper_signals
 from roaring_kittens.db.users import upsert_user
 from roaring_kittens.universe.universe import Instrument
 
@@ -41,6 +41,10 @@ async def test_only_automatic_buy_recorded_even_without_recipients(db_session_fa
 async def test_morning_scan_to_deal(db_session_factory, scripted_council_llm,
                                     monkeypatch, approve):
     async with db_session_factory() as session:
+        await session.execute(news_events.insert().values(
+            source="cbr", url="https://example.com/keyrate", headline="ЦБ сохранил ставку",
+            market_topic="Ставка", tickers=[], published_at=datetime.now(timezone.utc),
+            utc_verified=True))
         await claim_owner(session, 42)
         await upsert_user(session, 42, role="admin")
         await session.commit()
@@ -58,6 +62,9 @@ async def test_morning_scan_to_deal(db_session_factory, scripted_council_llm,
         op = kw["operation"]
         seen.append(op)
         if op == "scanner_screen":
+            text = kw["messages"][-1]["content"]
+            assert "Компания за 24ч:\n(нет свежих)" in text
+            assert "Общий фон за 24ч:\n- ЦБ сохранил ставку" in text
             return scanner.ScreenVerdict(attractive=True, score=78, reason_short="тест")
         if op == "council_manager":
             return Proposal(action="buy", stance="bullish", rationale="р",

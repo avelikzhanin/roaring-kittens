@@ -11,6 +11,7 @@ from roaring_kittens.broker.tech import compute_tech_summary
 from roaring_kittens.db.calls import save_call
 from roaring_kittens.deps import Deps
 from roaring_kittens.news.models import NewsItem
+from roaring_kittens.news.display import article_link
 from roaring_kittens.news.repository import get_news_for_tickers
 from roaring_kittens.telegram.formatting import STANCE_EMOJI, format_portfolio
 
@@ -63,7 +64,6 @@ def build_digest_text(snap: PortfolioSnapshot, news_by_ticker: dict[str, list[Ne
         parts.append("📰 <b>Новости по позициям:</b>")
         for ticker, items in news_by_ticker.items():
             for n in items[:3]:
-                from roaring_kittens.news.display import article_link
                 parts.append(f"• <b>{ticker}</b> · {article_link(n)}")
         parts.append("")
     else:
@@ -131,8 +131,6 @@ async def run_morning_digest(deps: Deps, bot, chat_id: int, broker=None,
     if tickers:
         async with deps.session_factory() as session:
             all_news = await get_news_for_tickers(session, tickers, since=since)
-        from roaring_kittens.news.sources import CROWD_SOURCES
-        all_news = [n for n in all_news if n.source not in CROWD_SOURCES]
         for n in all_news:
             for t in n.tickers:
                 if t in tickers:

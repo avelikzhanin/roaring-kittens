@@ -73,6 +73,27 @@ async def test_real_time_collection_repeats_market_and_no_subscribers(db_session
         db_session_factory, datetime.now(timezone.utc)+timedelta(minutes=21))
 
 
+async def test_poll_window_health_survives_empty_result_and_legacy_time(db_session_factory):
+    from roaring_kittens.news.display import article_link
+    now = datetime.now(timezone.utc)
+    async with db_session_factory() as session:
+        await session.execute(news_events.insert().values(
+            source="rbc", url="https://example.com/legacy", headline="Сбербанк",
+            tickers=["SBER"], published_at=now-timedelta(hours=3),
+            fetched_at=now-timedelta(minutes=2)))
+        await session.commit()
+        old = await get_news_for_tickers(session, ["SBER"], now-timedelta(hours=1))
+        assert len(old) == 1 and "в базе с" in article_link(old[0])
+    for ages in ([8, 7], [], [7, 5], [2, 1]):
+        feed = [NewsItem("interfax", f"https://example.com/{n}", "Погода", None,
+                         now-timedelta(minutes=n)) for n in ages]
+        await poll._store(db_session_factory, "interfax", feed, {}, now)
+    async with db_session_factory() as session:
+        text = await diagnostics(session, datetime.now(timezone.utc))
+        assert "сменилась целиком 1" in text and "сбоев 1/4" in text
+        assert "Медиана" not in text
+
+
 async def test_freshness_window_survives_restart_but_expires(db_session_factory):
     from roaring_kittens.news.repository import save_news
     now = datetime.now(timezone.utc)

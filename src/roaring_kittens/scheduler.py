@@ -21,6 +21,8 @@ from roaring_kittens.db.watchlist import list_watchlist
 from roaring_kittens.deps import Deps
 from roaring_kittens.digest.morning import run_morning_digest
 from roaring_kittens.news.poll import collect, unavailable_sources
+from roaring_kittens.news.display import article_link
+from roaring_kittens.news.models import NewsItem
 from roaring_kittens.news.repository import record_impact
 from roaring_kittens.news.sources import LABELS
 from roaring_kittens.paper.job import paper_job
@@ -138,7 +140,6 @@ async def _validate_one_thesis(deps, bot, thesis, news: list,
     if action == "nothing":
         return
     if action == "notify":
-        handled.setdefault(owner_id, set()).add(thesis.ticker)
         broken = check.status == "invalidated"
         text = (f"{'🚨 Причина держать' if broken else '⚠️ Причина держать'} "
                 f"<b>{thesis.ticker}</b> {'сломана' if broken else 'под вопросом'}: "
@@ -151,6 +152,7 @@ async def _validate_one_thesis(deps, bot, thesis, news: list,
             # Сначала отправка (sent/buffered = доставлено), потом кулдаун:
             # сбой отправки не должен глушить «ослаблен» на 24 часа
             await send_alert(deps, bot, owner_id, text)
+            handled.setdefault(owner_id, set()).add(thesis.ticker)
             async with deps.session_factory() as session:
                 await mark_thesis_weakened(session, thesis.id)
                 await session.commit()
@@ -158,13 +160,14 @@ async def _validate_one_thesis(deps, bot, thesis, news: list,
             if not heavy_ok:
                 text += BUDGET_SKIPPED_NOTE
             await send_alert(deps, bot, owner_id, text, critical=True)
+            handled.setdefault(owner_id, set()).add(thesis.ticker)
         return
     # action == "council": автозапуск комитета (слом тезиса = critical)
-    handled.setdefault(owner_id, set()).add(thesis.ticker)
     await send_alert(
         deps, bot, owner_id,
         f"🚨 Новости ломают причину держать <b>{thesis.ticker}</b>: "
         f"{esc(check.reasoning_short)}\nСобираю комитет…", critical=True)
+    handled.setdefault(owner_id, set()).add(thesis.ticker)
     instrument = deps.universe.resolve(thesis.ticker)
     if instrument is None:
         return
@@ -243,7 +246,7 @@ async def impact_scan(deps, bot, fresh_items: list,
     top = {i.ticker for i in deps.universe.top_by_weight(SCAN_TOP_N)}
     interests = await _collect_impact_interests(deps, skip_by_user)
     wanted = top.union(*interests.values())
-    checked: dict[str, tuple[ImpactCheck, object]] = {}
+    checked: dict[str, tuple[ImpactCheck, NewsItem]] = {}
     priority = {"noise": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
     for ticker in sorted(set(by_ticker) & wanted):
         for item in by_ticker[ticker]:
@@ -284,7 +287,6 @@ async def _react_for_user(deps, bot, uid: int, ticker: str, check,
     action = decide_impact_action(check.impact, recent)
     if action == "nothing":
         return
-    from roaring_kittens.news.display import article_link
     text = (f"⚡️ <b>{check.impact.upper()} — {ticker}</b>\n"
             f"{article_link(news[0])}\n{esc(check.reasoning_short)}")
     if action in ("council", "council_critical") and not heavy_ok:

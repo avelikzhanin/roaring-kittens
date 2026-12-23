@@ -16,12 +16,15 @@ CREATE INDEX IF NOT EXISTS idx_news_published ON news_events (published_at DESC)
 CREATE INDEX IF NOT EXISTS idx_news_tickers ON news_events USING gin (tickers);
 ALTER TABLE news_events ADD COLUMN IF NOT EXISTS market_topic TEXT;
 ALTER TABLE news_events ADD COLUMN IF NOT EXISTS is_repeat BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE news_events ADD COLUMN IF NOT EXISTS utc_verified BOOLEAN NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS idx_news_fetched ON news_events (fetched_at DESC);
 
 CREATE TABLE IF NOT EXISTS news_polls (
     checked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     source TEXT NOT NULL,
     ok BOOLEAN NOT NULL,
+    newest TIMESTAMPTZ,
+    rotated BOOLEAN NOT NULL,
     fetched INTEGER NOT NULL,
     relevant INTEGER NOT NULL,
     inserted INTEGER NOT NULL,

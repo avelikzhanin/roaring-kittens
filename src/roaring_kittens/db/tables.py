@@ -98,6 +98,7 @@ news_events = Table(
     Column("url", Text, nullable=False, unique=True),
     Column("market_topic", Text),
     Column("is_repeat", Boolean, nullable=False, server_default=text("false")),
+    Column("utc_verified", Boolean, nullable=False, server_default=text("false")),
 )
 
 news_polls = Table(
@@ -105,6 +106,8 @@ news_polls = Table(
     Column("checked_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
     Column("source", Text, nullable=False),
     Column("ok", Boolean, nullable=False),
+    Column("newest", TIMESTAMP(timezone=True)),
+    Column("rotated", Boolean, nullable=False),
     *(Column(name, Integer, nullable=False) for name in
       ("fetched", "relevant", "inserted", "repeats", "stale")),
 )

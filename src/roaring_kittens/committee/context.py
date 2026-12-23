@@ -53,8 +53,8 @@ async def build_council_context(deps, instrument: Instrument, asked_by: int,
         facts = await get_news_for_tickers(session, [instrument.ticker], since=since, limit=10)
         crowd = await get_news_for_tickers(session, [instrument.ticker], since=since,
                                            limit=10, crowd=True)
-        market = await market_news(session, datetime.now(timezone.utc) - timedelta(hours=24))
-        market = [n for n in market if not n.tickers][:3]
+        market = await market_news(session, datetime.now(timezone.utc) - timedelta(hours=24),
+                                   limit=3, broad_only=True)
         prev = await get_last_call(session, instrument.ticker)
 
     try:

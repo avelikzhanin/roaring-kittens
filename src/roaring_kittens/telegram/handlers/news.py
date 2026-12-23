@@ -53,5 +53,6 @@ async def cmd_news(message: Message, deps: Deps, command: CommandObject | None =
         if not background:
             lines.append("Других публикаций по выбранным темам за сутки нет.")
         lines += ["", "Оценка влияния не означает сигнал к сделке.",
-                  "По бумаге за неделю — <code>/news SBER</code>"]
+                  "По бумаге за неделю — <code>/news SBER</code>",
+                  "Уведомления для подключённых — <code>/watch SBER</code>"]
     await message.answer("\n".join(lines), disable_web_page_preview=True)

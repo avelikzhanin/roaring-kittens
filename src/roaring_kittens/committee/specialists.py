@@ -21,7 +21,9 @@ ROLE_PROMPTS: dict[str, str] = {
 def _news_block(items: list[NewsItem], empty: str) -> str:
     if not items:
         return empty
-    return "\n".join(f"- [{n.published_at:%d.%m}] {n.headline}" for n in items[:10])
+    return "\n".join(f"- [{n.published_at:%d.%m}] "
+                     f"{n.evidence() if n.source in ('cbr', 'moex') else n.headline}"
+                     for n in items[:10])
 
 
 def build_specialist_user(ctx: CouncilContext, role: str) -> str:

@@ -1,6 +1,6 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,8 +12,9 @@ from roaring_kittens.news.sources import CROWD_SOURCES
 
 def from_row(row) -> NewsItem:
     return NewsItem(source=row.source, url=row.url, headline=row.headline,
-                    body=row.body, published_at=row.published_at, tickers=list(row.tickers),
-                    market_topic=row.market_topic)
+                    body=row.body, tickers=list(row.tickers), market_topic=row.market_topic,
+                    published_at=row.published_at if row.utc_verified else row.fetched_at,
+                    observed_only=not row.utc_verified)
 
 
 async def insert_stories(session: AsyncSession, items: list[NewsItem]) -> tuple[list[NewsItem], int]:
@@ -25,7 +26,8 @@ async def insert_stories(session: AsyncSession, items: list[NewsItem]) -> tuple[
     await session.execute(select(func.pg_advisory_xact_lock(6382072)))
     stmt = insert(news_events).values([
         dict(published_at=i.published_at, tickers=i.tickers, source=i.source,
-             headline=i.headline, body=i.body, url=i.url, market_topic=i.market_topic)
+             headline=i.headline, body=i.body, url=i.url, market_topic=i.market_topic,
+             utc_verified=True)
         for i in by_url.values()
     ]).on_conflict_do_nothing(index_elements=["url"]).returning(news_events.c.url)
     inserted = set((await session.scalars(stmt)).all())
@@ -37,7 +39,8 @@ async def insert_stories(session: AsyncSession, items: list[NewsItem]) -> tuple[
     ))).all()
     seen = {story_key(from_row(row)) for row in rows}
     unique, repeats = [], []
-    for item in sorted((by_url[u] for u in inserted), key=lambda i: (i.published_at, i.url)):
+    for item in sorted((by_url[u] for u in inserted), key=lambda i: (i.published_at, i.url),
+                       reverse=True):
         key = story_key(item)
         if key in seen:
             repeats.append(item.url)
@@ -59,18 +62,23 @@ async def get_news_for_tickers(session: AsyncSession, tickers: list[str],
                                since: datetime, limit: int = 50, *,
                                crowd: bool = False) -> list[NewsItem]:
     source = news_events.c.source.in_(CROWD_SOURCES)
+    # Legacy MSK workers converted a UTC struct_time twice. Do not rewrite the archive.
+    when = case((news_events.c.utc_verified, news_events.c.published_at),
+                else_=news_events.c.fetched_at)
     stmt = select(news_events).where(
-        news_events.c.published_at >= since, news_events.c.tickers.overlap(tickers),
+        when >= since, news_events.c.tickers.overlap(tickers),
         news_events.c.is_repeat.is_(False), source if crowd else ~source,
-    ).order_by(news_events.c.published_at.desc()).limit(limit)
+    ).order_by(when.desc()).limit(limit)
     return [from_row(row) for row in (await session.execute(stmt)).all()]
 
 
-async def market_news(session, since: datetime, limit: int = 5) -> list[NewsItem]:
+async def market_news(session, since: datetime, limit: int = 5, *, broad_only=False) -> list[NewsItem]:
     stmt = select(news_events).where(
         news_events.c.published_at >= since, news_events.c.market_topic.is_not(None),
         news_events.c.is_repeat.is_(False), ~news_events.c.source.in_(CROWD_SOURCES),
     ).order_by(news_events.c.published_at.desc()).limit(limit)
+    if broad_only:
+        stmt = stmt.where(func.cardinality(news_events.c.tickers) == 0)
     return [from_row(row) for row in (await session.execute(stmt)).all()]
 
 

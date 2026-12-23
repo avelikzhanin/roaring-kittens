@@ -40,7 +40,8 @@ async def test_build_context_splits_news_and_survives_empty_account(monkeypatch)
     async def fake_news(session, tickers, since, limit=50, *, crowd=False):
         return [_news("smartlab", "мнение") if crowd else _news("rbc", "факт")]
 
-    async def fake_market(session, since):
+    async def fake_market(session, since, **options):
+        assert options["broad_only"]
         return [_news("cbr", "Ставка")]
 
     async def fake_last_call(session, ticker, within_days=7):
@@ -61,6 +62,7 @@ async def test_build_context_splits_news_and_survives_empty_account(monkeypatch)
     assert ctx.memory_note is None
     assert [n.headline for n in ctx.news_facts] == ["факт"]
     assert [n.headline for n in ctx.crowd_posts] == ["мнение"]
+    assert [n.headline for n in ctx.market] == ["Ставка"]
     assert ctx.tech is None                       # 1 свеча < MIN_CANDLES
     assert ctx.position_weight_pct is None        # пустой счёт
     assert "НЕТ" in ctx.position_note             # свой брокер, но бумаги нет

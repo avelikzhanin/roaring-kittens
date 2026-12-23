@@ -72,7 +72,7 @@ def test_market_without_issuer_is_separate(title, topic):
 
 def test_false_positives_and_negative_changes():
     assert not event("Индекс Мосбиржи вырос на 3%").tickers
-    assert not event("Торги акциями ВТБ на Мосбирже").tickers == ["MOEX", "VTBR"]
+    assert event("Торги акциями ВТБ на Мосбирже").tickers == ["VTBR"]
     assert event("Мосбиржа опубликовала квартальную прибыль").tickers == ["MOEX"]
     assert not event("Газпромбанк и Газпром нефть открыли офис").tickers
     assert not event("Сбережения граждан выросли").tickers

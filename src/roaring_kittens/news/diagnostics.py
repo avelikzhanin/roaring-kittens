@@ -14,6 +14,7 @@ async def diagnostics(session, now) -> str:
     rows = (await session.execute(select(
         p.source, func.max(p.checked_at).filter(p.ok).label("last_ok"),
         func.count().label("attempts"), func.count().filter(~p.ok).label("failed"),
+        func.count().filter(p.rotated).label("gaps"),
         func.sum(p.inserted).label("stories"), func.sum(p.repeats).label("repeats"),
         func.sum(p.stale).label("stale"),
     ).where(p.checked_at >= since).group_by(p.source))).all()
@@ -29,7 +30,7 @@ async def diagnostics(session, now) -> str:
     lags = (await session.execute(select(
         e.source, func.percentile_cont(0.5).within_group(delay).label("median"),
         func.percentile_cont(0.9).within_group(delay).label("p90"),
-    ).where(e.fetched_at >= max(since, start), ~e.is_repeat).group_by(e.source))).all()
+    ).where(e.fetched_at >= since, e.utc_verified, ~e.is_repeat).group_by(e.source))).all()
     lag = {row.source: row for row in lags}
     for source, _ in SOURCES:
         row = polls.get(source)
@@ -44,6 +45,8 @@ async def diagnostics(session, now) -> str:
         if source in lag:
             lines.append(f"Медиана {lag[source].median / 60:.1f} мин · "
                          f"90% за {lag[source].p90 / 60:.1f} мин")
+        if row.gaps:
+            lines.append(f"⚠️ Лента сменилась целиком {row.gaps} раз, возможны пропуски.")
     count, high = (await session.execute(select(
         func.count(), func.count().filter(i.impact.in_(("critical", "high")))
     ).select_from(news_impacts).where(i.assessed_at >= since))).one()

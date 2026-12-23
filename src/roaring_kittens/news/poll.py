@@ -17,12 +17,19 @@ log = structlog.get_logger()
 
 async def _store(factory, source, raw, aliases, now) -> list[NewsItem]:
     relevant = [i for i in raw if classify(i, aliases, now)]
+    stamps = [i.published_at for i in raw if i.published_at <= now]
     async with factory() as session:
+        previous = await session.scalar(select(news_polls.c.newest).where(
+            news_polls.c.source == source, news_polls.c.ok,
+        ).order_by(news_polls.c.checked_at.desc()).limit(1))
+        # A non-overlapping time window is evidence of a possible gap, not proof.
+        rotated = bool(previous and stamps and min(stamps) > previous)
         new, repeats = await insert_stories(session, relevant)
         fresh = [i for i in new if now - i.published_at <= FRESH]
-        counts = dict(source=source, ok=bool(raw), fetched=len(raw), relevant=len(relevant),
+        counts = dict(source=source, ok=bool(stamps), fetched=len(raw), relevant=len(relevant),
+                      rotated=rotated,
                       inserted=len(new), repeats=repeats, stale=len(new) - len(fresh))
-        await session.execute(news_polls.insert().values(**counts))
+        await session.execute(news_polls.insert().values(newest=max(stamps, default=None), **counts))
         await session.commit()
     lag = [int((now - i.published_at).total_seconds()) for i in fresh]
     log.info("news_polled", **counts, fresh=len(fresh), max_lag_s=max(lag, default=None))
