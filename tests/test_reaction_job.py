@@ -60,10 +60,10 @@ async def test_real_capture_dupes_slow_news_outage_recovery_and_public_report(db
     msg = NS(answer=AsyncMock())
     deps = NS(session_factory=db_session_factory)
     await cmd_reaction(msg, deps, NS(args="IMOEX"))
-    market = msg.answer.await_args.args[0]
+    market = msg.answer.await_args.kwargs["text"]
     assert "24 ч +3,00%" in market and "Сбербанк" not in market
     await cmd_reaction(msg, deps, NS(args=None))
-    text = msg.answer.await_args.args[0]
+    text = msg.answer.await_args.kwargs["text"]
     assert "Сбербанк" in text and "24 ч +5,00%" in text and "24 ч +2,00" in text
 
 
@@ -79,7 +79,8 @@ async def test_admin_costs_sum_every_operation_only_once(db_session_factory):
         text = await cost_report(session, now)
     assert "Вызовов за 30 дней — 5" in text
     assert "$0.06000" in text and "Новости · 2 выз. · $0.00400" in text
-    assert "За сутки $0.02100" in text and "без Railway" in text
+    # The scan exactly at the lower end of the rolling 24-hour window is included.
+    assert "За сутки $0.02300" in text and "без Railway" in text
     msg = NS(answer=AsyncMock(), chat=NS(type="private"), from_user=NS(id=55))
     await cmd_admin(msg, NS(args="costs"), NS(session_factory=db_session_factory))
     assert "Только для admin" in msg.answer.await_args.args[0]

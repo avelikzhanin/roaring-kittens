@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from roaring_kittens.db.tables import news_events, news_reactions
-from roaring_kittens.news.reactions import INDEX, INDEX_FIGI, MINUTE, MinuteReader, Reaction
+from roaring_kittens.news.reactions import INDEX, INDEX_FIGI, MINUTE, MinuteReader, Reaction, advance
 
 log = structlog.get_logger()
 BATCH = 10
@@ -44,8 +44,6 @@ async def capture(session, fresh, top: dict[str, str]) -> int:
 
 
 async def measure(factory, broker, now: datetime) -> int:
-    from roaring_kittens.news.reactions import advance
-
     r = news_reactions.c
     async with factory() as session:
         due = (await session.execute(select(news_reactions).where(r.next_due <= now)
@@ -77,6 +75,9 @@ async def measure(factory, broker, now: datetime) -> int:
 
 async def reaction_job(deps) -> None:
     try:
-        await measure(deps.session_factory, deps.broker, datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        saved = await measure(deps.session_factory, deps.broker, now)
+        if saved or now.minute == 0:
+            log.info("news_reactions_checked", saved=saved)
     except Exception:
         log.exception("news_reaction_job_failed")

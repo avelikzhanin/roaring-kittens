@@ -60,6 +60,7 @@ async def test_real_time_collection_repeats_market_and_no_subscribers(db_session
         text = await diagnostics(session, datetime.now(timezone.utc))
         assert "Мосбиржа" in text and "сбоев 2/2" in text and "Медиана 3.0" in text
         assert "Оценок ИИ по топ-10 — 1" in text
+        assert "наблюдений /reaction за сутки — 2" in text
     msg = NS(answer=AsyncMock())
     await cmd_news(msg, deps)
     text = msg.answer.await_args.args[0]

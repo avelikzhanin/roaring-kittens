@@ -3,9 +3,9 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from statistics import median
 
-from aiogram import Router
+from aiogram import F, Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import select
 
 from roaring_kittens.db.tables import news_events, news_reactions
@@ -17,6 +17,7 @@ from roaring_kittens.telegram.formatting import esc
 router = Router()
 
 LABEL = {5: "5 мин", 15: "15 мин", 60: "1 ч", 1440: "24 ч"}
+PAGE = 3
 
 
 async def fetch_observations(session, now: datetime, ticker: str | None):
@@ -43,10 +44,10 @@ def movement(state: Reaction, minutes: int) -> str:
     return "…"
 
 
-def format_reactions(observations, ticker: str | None) -> str:
+def format_reactions(observations, ticker: str | None, page: int = 0) -> str:
     market = ticker == INDEX
     name = "Рыночные события · IMOEX" if market else esc(ticker or "Компании из топ-10")
-    lines = [f"📉 <b>Реакция на новости · {name}</b>", "Последние 30 дней · МСК"]
+    lines = [f"🕒 <b>Реакция на новости · {name}</b>", "Последние 30 дней · МСК"]
     if not observations:
         lines += ["", "Подходящих событий пока нет. Измеряем только новые публикации "
                   "с момента запуска наблюдения."]
@@ -65,8 +66,9 @@ def format_reactions(observations, ticker: str | None) -> str:
                 moves = [abs(c) for s in ready if (c := s.change(h)) is not None]
                 value = f"{median(moves):.2f}%".replace(".", ",") if moves else "—"
                 lines.append(f"{LABEL[h]} · {value} · замеров {len(moves)}")
-        lines += ["", "<b>Последние события</b>"]
-        for row, state in observations[:3]:
+        begin = page * PAGE
+        lines += ["", f"<b>События {begin + 1}–{min(begin + PAGE, len(observations))}</b>"]
+        for row, state in observations[begin:begin + PAGE]:
             when = state.received.astimezone(MSK)
             lines += ["", f"<b>{esc(row.ticker)}</b> · получено {when:%d.%m %H:%M:%S}",
                       article_link(row)]
@@ -91,6 +93,29 @@ def format_reactions(observations, ticker: str | None) -> str:
     return "\n".join(lines)
 
 
+async def report(deps, ticker: str | None, page=0):
+    async with deps.session_factory() as session:
+        obs = await fetch_observations(session, datetime.now(timezone.utc), ticker)
+    last = max(0, (len(obs) - 1) // PAGE)
+    page = max(0, min(page, last))
+    buttons = [
+        InlineKeyboardButton(text=label, callback_data=f"rx:{ticker or '*'}:{n}")
+        for label, n in [("← Новее", page - 1), ("Раньше →", page + 1)]
+        if 0 <= n <= last
+    ]
+    return dict(text=format_reactions(obs, ticker, page), disable_web_page_preview=True,
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[buttons]) if buttons else None)
+
+
+@router.callback_query(F.data.regexp(r"^rx:(?:[A-Z0-9_-]{1,20}|\*):[0-9]{1,6}$"))
+async def switch_page(callback: CallbackQuery, deps: Deps) -> None:
+    _, code, number = callback.data.split(":")
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        response = await report(deps, None if code == "*" else code, int(number))
+        await callback.message.edit_text(**response)
+
+
 @router.message(Command("reaction"))
 async def cmd_reaction(message: Message, deps: Deps, command: CommandObject) -> None:
     arg = (command.args or "").strip().upper()
@@ -103,6 +128,4 @@ async def cmd_reaction(message: Message, deps: Deps, command: CommandObject) -> 
             await message.answer("Не нашёл бумагу. Например, /reaction SBER или /reaction IMOEX")
             return
         ticker = instrument.ticker
-    async with deps.session_factory() as session:
-        obs = await fetch_observations(session, datetime.now(timezone.utc), ticker)
-    await message.answer(format_reactions(obs, ticker), disable_web_page_preview=True)
+    await message.answer(**await report(deps, ticker))

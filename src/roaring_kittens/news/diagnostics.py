@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
-from roaring_kittens.db.tables import news_events, news_impacts, news_polls
+from roaring_kittens.db.tables import news_events, news_impacts, news_polls, news_reactions
 from roaring_kittens.news.display import MSK
 from roaring_kittens.news.sources import LABELS, SOURCES
 
@@ -50,7 +50,16 @@ async def diagnostics(session, now) -> str:
     count, high = (await session.execute(select(
         func.count(), func.count().filter(i.impact.in_(("critical", "high")))
     ).select_from(news_impacts).where(i.assessed_at >= since))).one()
+    r = news_reactions.c
+    tracked, overdue = (await session.execute(select(
+        func.count().filter(e.fetched_at >= since),
+        func.count().filter(r.next_due < now - timedelta(minutes=5)),
+    ).join_from(news_reactions, news_events, r.event_id == e.id)
+      .where((e.fetched_at >= since) | r.next_due.is_not(None)))).one()
     lines += ["", f"Оценок ИИ по топ-10 — {count}, из них важных — {high}.",
+              f"Новых наблюдений /reaction за сутки — {tracked}. "
+              f"Просрочено проверок более чем на 5 минут — {overdue}.",
+              "Расходы OpenAI — <code>/admin costs</code>.",
               "Задержка от публикации до записи. Повторы — новые ссылки с совпавшим заголовком. "
               "Смартлаб используется только для оценки настроений."]
     return "\n".join(lines)

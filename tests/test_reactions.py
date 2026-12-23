@@ -114,3 +114,18 @@ async def test_report_separates_delayed_from_regular_observations():
     assert "5 мин +1,00" in report and "с задержкой 1" in report
     assert "н/д" in report and "&lt;прогноза&gt;" in report
     assert "пока нет" in format_reactions([], None)
+
+
+async def test_history_pages_do_not_change_summary(monkeypatch):
+    from unittest.mock import MagicMock
+    from roaring_kittens.telegram.handlers import reaction
+    obs = [(NS(ticker="SBER", headline=f"story{i}", url="https://example.com/a",
+               published_at=RECEIVED, source="rbc"), Reaction.new(RECEIVED)) for i in range(5)]
+    deps = NS(session_factory=MagicMock())
+    monkeypatch.setattr(reaction, "fetch_observations", AsyncMock(return_value=obs))
+    first = await reaction.report(deps, "SBER")
+    assert first["reply_markup"].inline_keyboard[0][0].callback_data == "rx:SBER:1"
+    assert "story0" in first["text"] and "story4" not in first["text"]
+    second = await reaction.report(deps, "SBER", 1)
+    assert "Наблюдений 5" in second["text"] and "story4" in second["text"]
+    assert second["reply_markup"].inline_keyboard[0][0].callback_data == "rx:SBER:0"
